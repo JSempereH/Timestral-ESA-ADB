@@ -1,0 +1,101 @@
+scored channel_10
+scored channel_11
+scored channel_9
+scored channel_12
+scored channel_13
+scored channel_14
+scored channel_15
+scored channel_16
+scored channel_17
+scored channel_18
+scored channel_19
+scored channel_20
+scored channel_21
+scored channel_22
+scored channel_23
+scored channel_24
+scored channel_25
+scored channel_26
+scored channel_27
+scored channel_28
+scored channel_59
+scored channel_58
+scored channel_70
+scored channel_71
+scored channel_72
+scored channel_73
+scored channel_74
+scored channel_75
+scored channel_76
+scored channel_77
+scored channel_78
+scored channel_79
+scored channel_80
+scored channel_81
+scored channel_83
+scored channel_82
+scored channel_84
+scored channel_85
+scored channel_86
+scored channel_87
+scored channel_88
+scored channel_89
+scored channel_90
+scored channel_96
+scored channel_91
+scored channel_97
+scored channel_98
+per-channel pooled, anomalies only, merge30m, whole mission:
+shape: (9, 9)
+┌────────────┬───────┬───────┬───────────┬────────┬────────────┬────────────┬──────────┬───────────┐
+│ config     ┆ k     ┆ f05   ┆ precision ┆ recall ┆ false_alar ┆ alarm_time ┆ n_events ┆ n_detecte │
+│ ---        ┆ ---   ┆ ---   ┆ ---       ┆ ---    ┆ ms_per_day ┆ _frac      ┆ ---      ┆ d         │
+│ str        ┆ f64   ┆ f64   ┆ f64       ┆ f64    ┆ ---        ┆ ---        ┆ i64      ┆ ---       │
+│            ┆       ┆       ┆           ┆        ┆ f64        ┆ f64        ┆          ┆ i64       │
+╞════════════╪═══════╪═══════╪═══════════╪════════╪════════════╪════════════╪══════════╪═══════════╡
+│ climatolog ┆ 1.500 ┆ 0.002 ┆ 0.002     ┆ 0.530  ┆ 1.403      ┆ 0.008      ┆ 185      ┆ 98        │
+│ y          ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ climatolog ┆ 2.000 ┆ 0.005 ┆ 0.004     ┆ 0.492  ┆ 0.525      ┆ 0.004      ┆ 185      ┆ 91        │
+│ y          ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ climatolog ┆ 3.000 ┆ 0.008 ┆ 0.006     ┆ 0.465  ┆ 0.238      ┆ 0.002      ┆ 185      ┆ 86        │
+│ y          ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ timestral- ┆ 1.500 ┆ 0.003 ┆ 0.003     ┆ 0.535  ┆ 1.024      ┆ 0.007      ┆ 185      ┆ 99        │
+│ 5M-ctx2048 ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ -h1024     ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ timestral- ┆ 2.000 ┆ 0.005 ┆ 0.004     ┆ 0.508  ┆ 0.556      ┆ 0.005      ┆ 185      ┆ 94        │
+│ 5M-ctx2048 ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ -h1024     ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ timestral- ┆ 3.000 ┆ 0.007 ┆ 0.005     ┆ 0.465  ┆ 0.295      ┆ 0.004      ┆ 185      ┆ 86        │
+│ 5M-ctx2048 ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ -h1024     ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ union      ┆ 1.500 ┆ 0.002 ┆ 0.002     ┆ 0.595  ┆ 1.895      ┆ 0.012      ┆ 185      ┆ 110       │
+│ union      ┆ 2.000 ┆ 0.004 ┆ 0.003     ┆ 0.541  ┆ 0.829      ┆ 0.007      ┆ 185      ┆ 100       │
+│ union      ┆ 3.000 ┆ 0.006 ┆ 0.005     ┆ 0.497  ┆ 0.369      ┆ 0.004      ┆ 185      ┆ 92        │
+└────────────┴───────┴───────┴───────────┴────────┴────────────┴────────────┴──────────┴───────────┘
+system level:
+shape: (9, 9)
+┌────────────┬───────┬───────┬───────────┬────────┬────────────┬────────────┬──────────┬───────────┐
+│ config     ┆ k     ┆ f05   ┆ precision ┆ recall ┆ false_alar ┆ alarm_time ┆ n_events ┆ n_detecte │
+│ ---        ┆ ---   ┆ ---   ┆ ---       ┆ ---    ┆ ms_per_day ┆ _frac      ┆ ---      ┆ d         │
+│ str        ┆ f64   ┆ f64   ┆ f64       ┆ f64    ┆ ---        ┆ ---        ┆ i64      ┆ ---       │
+│            ┆       ┆       ┆           ┆        ┆ f64        ┆ f64        ┆          ┆ i64       │
+╞════════════╪═══════╪═══════╪═══════════╪════════╪════════════╪════════════╪══════════╪═══════════╡
+│ climatolog ┆ 1.500 ┆ 0.017 ┆ 0.014     ┆ 0.871  ┆ 33.074     ┆ 0.182      ┆ 31       ┆ 27        │
+│ y          ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ climatolog ┆ 2.000 ┆ 0.023 ┆ 0.018     ┆ 0.806  ┆ 11.378     ┆ 0.066      ┆ 31       ┆ 25        │
+│ y          ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ climatolog ┆ 3.000 ┆ 0.031 ┆ 0.025     ┆ 0.677  ┆ 3.368      ┆ 0.030      ┆ 31       ┆ 21        │
+│ y          ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ timestral- ┆ 1.500 ┆ 0.017 ┆ 0.014     ┆ 0.806  ┆ 21.408     ┆ 0.117      ┆ 31       ┆ 25        │
+│ 5M-ctx2048 ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ -h1024     ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ timestral- ┆ 2.000 ┆ 0.021 ┆ 0.017     ┆ 0.774  ┆ 11.849     ┆ 0.070      ┆ 31       ┆ 24        │
+│ 5M-ctx2048 ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ -h1024     ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ timestral- ┆ 3.000 ┆ 0.026 ┆ 0.021     ┆ 0.742  ┆ 4.845      ┆ 0.050      ┆ 31       ┆ 23        │
+│ 5M-ctx2048 ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ -h1024     ┆       ┆       ┆           ┆        ┆            ┆            ┆          ┆           │
+│ union      ┆ 1.500 ┆ 0.015 ┆ 0.012     ┆ 0.903  ┆ 39.141     ┆ 0.245      ┆ 31       ┆ 28        │
+│ union      ┆ 2.000 ┆ 0.019 ┆ 0.016     ┆ 0.903  ┆ 18.259     ┆ 0.110      ┆ 31       ┆ 28        │
+│ union      ┆ 3.000 ┆ 0.024 ┆ 0.019     ┆ 0.774  ┆ 6.550      ┆ 0.063      ┆ 31       ┆ 24        │
+└────────────┴───────┴───────┴───────────┴────────┴────────────┴────────────┴──────────┴───────────┘

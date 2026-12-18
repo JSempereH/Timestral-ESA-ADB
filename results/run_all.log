@@ -1,0 +1,156 @@
+[2026-12-17 15:40:58] E1 forecast run
+running timestral-5M-ctx128 on 376 origins ...
+  22s (58 ms/origin), peak 603 MB
+running timestral-5M-ctx512 on 376 origins ...
+  23s (60 ms/origin), peak 677 MB
+running timestral-5M-ctx2048 on 376 origins ...
+  33s (87 ms/origin), peak 692 MB
+running timestral-5M-ctx8192 on 376 origins ...
+  80s (213 ms/origin), peak 742 MB
+running timestral-5M-ctx32768 on 376 origins ...
+  451s (1198 ms/origin), peak 888 MB
+running timestral-28M-ctx128 on 376 origins ...
+  57s (153 ms/origin), peak 776 MB
+running timestral-28M-ctx512 on 376 origins ...
+  64s (171 ms/origin), peak 788 MB
+running timestral-28M-ctx2048 on 376 origins ...
+  122s (325 ms/origin), peak 838 MB
+running timestral-28M-ctx8192 on 376 origins ...
+  316s (841 ms/origin), peak 806 MB
+running timestral-28M-ctx32768 on 376 origins ...
+  1733s (4609 ms/origin), peak 1098 MB
+running timestral-123M-ctx128 on 376 origins ...
+  135s (358 ms/origin), peak 1150 MB
+running timestral-123M-ctx512 on 376 origins ...
+  251s (667 ms/origin), peak 1155 MB
+running timestral-123M-ctx2048 on 376 origins ...
+  473s (1257 ms/origin), peak 1179 MB
+running timestral-123M-ctx8192 on 376 origins ...
+  1349s (3589 ms/origin), peak 1214 MB
+running timestral-209M-ctx128 on 376 origins ...
+  199s (530 ms/origin), peak 1486 MB
+running timestral-209M-ctx512 on 376 origins ...
+  255s (679 ms/origin), peak 1494 MB
+running timestral-209M-ctx2048 on 376 origins ...
+  502s (1336 ms/origin), peak 1524 MB
+running timestral-209M-ctx8192 on 376 origins ...
+  1678s (4464 ms/origin), peak 1569 MB
+running timestral-5M-ctx2048-nosym on 376 origins ...
+  13s (36 ms/origin), peak 1280 MB
+running timestral-28M-ctx2048-nosym on 376 origins ...
+  43s (113 ms/origin), peak 1218 MB
+running timestral-123M-ctx2048-nosym on 376 origins ...
+  178s (474 ms/origin), peak 1218 MB
+running timestral-209M-ctx2048-nosym on 376 origins ...
+  256s (681 ms/origin), peak 1524 MB
+running timestral-28M-ctx2048-multivariate on 376 origins ...
+  422s (1123 ms/origin), peak 1275 MB
+running timestral-28M-ctx2048-groupcov on 376 origins ...
+  852s (2267 ms/origin), peak 1214 MB
+running timestral-28M-ctx2048-dtcov on 376 origins ...
+  491s (1306 ms/origin), peak 1214 MB
+[2026-12-17 18:28:52] E1 score
+29 configs, 376 origins (0% trivial windows)
+[2026-12-17 18:30:16] E2 anomaly run naive
+running naive-empirical on 154 episodes ...
+  36s = 0.3 s per channel-day, peak 319 MB
+[2026-12-17 18:31:03] E2 anomaly run climatology
+running climatology on 154 episodes ...
+  7s = 0.0 s per channel-day, peak 317 MB
+[2026-12-17 18:31:18] E2 anomaly run 5M
+running timestral-5M-ctx2048-h128 on 154 episodes ...
+  386s = 2.7 s per channel-day, peak 597 MB
+running timestral-5M-ctx512-h128 on 154 episodes ...
+  100s = 0.7 s per channel-day, peak 582 MB
+running timestral-5M-ctx8192-h128 on 154 episodes ...
+  1399s = 9.7 s per channel-day, peak 705 MB
+running timestral-5M-ctx2048-h32 on 154 episodes ...
+  1125s = 7.8 s per channel-day, peak 603 MB
+running timestral-5M-ctx2048-h1024 on 154 episodes ...
+  86s = 0.6 s per channel-day, peak 603 MB
+running timestral-5M-nosym-ctx2048-h128 on 154 episodes ...
+  164s = 1.1 s per channel-day, peak 605 MB
+[2026-12-17 19:26:00] E2 anomaly run 28M
+running timestral-28M-ctx2048-h128 on 154 episodes ...
+  1465s = 10.2 s per channel-day, peak 722 MB
+running timestral-28M-ctx2048-h1024 on 154 episodes ...
+  296s = 2.1 s per channel-day, peak 685 MB
+running timestral-28M-nosym-ctx2048-h128 on 154 episodes ...
+  701s = 4.9 s per channel-day, peak 721 MB
+[2026-12-17 20:07:28] E2 anomaly run 123M
+running timestral-123M-ctx2048-h128 on 154 episodes ...
+  6043s = 41.9 s per channel-day, peak 1128 MB
+[2026-12-17 21:48:43] E2 anomaly run 209M
+running timestral-209M-nosym-ctx2048-h128 on 154 episodes ...
+  4406s = 30.6 s per channel-day, peak 1482 MB
+[2026-12-17 23:02:47] E2 score
+scored climatology
+scored naive-empirical
+scored timestral-5M-ctx512-h128
+scored timestral-5M-ctx2048-h128
+scored timestral-5M-ctx8192-h128
+scored timestral-5M-ctx2048-h1024
+scored timestral-5M-ctx2048-h32
+scored timestral-5M-nosym-ctx2048-h128
+scored timestral-28M-ctx2048-h1024
+scored timestral-28M-ctx2048-h128
+scored timestral-123M-ctx2048-h128
+scored timestral-28M-nosym-ctx2048-h128
+scored timestral-209M-nosym-ctx2048-h128
+shape: (30, 8)
+┌────────────┬──────────┬────────────┬────────────┬────────────┬───────────┬───────────┬───────────┐
+│ config     ┆ score    ┆ auc_pr_ano ┆ oracle_f05 ┆ recall_at_ ┆ deploy_f0 ┆ deploy_re ┆ deploy_fa │
+│ ---        ┆ ---      ┆ maly       ┆ ---        ┆ 1fa        ┆ 5         ┆ call      ┆ _day      │
+│ str        ┆ str      ┆ ---        ┆ f64        ┆ ---        ┆ ---       ┆ ---       ┆ ---       │
+│            ┆          ┆ f64        ┆            ┆ f64        ┆ f64       ┆ f64       ┆ f64       │
+╞════════════╪══════════╪════════════╪════════════╪════════════╪═══════════╪═══════════╪═══════════╡
+│ climatolog ┆ exceed80 ┆ 0.114323   ┆ 0.542878   ┆ 0.638298   ┆ 0.438087  ┆ 0.638298  ┆ 0.717667  │
+│ y          ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ climatolog ┆ zmed     ┆ 0.109046   ┆ 0.537041   ┆ 0.638298   ┆ 0.454374  ┆ 0.638298  ┆ 0.665155  │
+│ y          ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ timestral- ┆ exceed98 ┆ 0.093602   ┆ 0.534616   ┆ 0.585106   ┆ 0.421462  ┆ 0.585106  ┆ 0.726419  │
+│ 5M-ctx2048 ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ -h1024     ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ timestral- ┆ exceed98 ┆ 0.096416   ┆ 0.533882   ┆ 0.574468   ┆ 0.49623   ┆ 0.574468  ┆ 0.490114  │
+│ 28M-ctx204 ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ 8-h1024    ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ timestral- ┆ exceed98 ┆ 0.094365   ┆ 0.505309   ┆ 0.606383   ┆ 0.324117  ┆ 0.680851  ┆ 1.426581  │
+│ 5M-ctx2048 ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ -h128      ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ …          ┆ …        ┆ …          ┆ …          ┆ …          ┆ …         ┆ …         ┆ …         │
+│ timestral- ┆ crps     ┆ 0.081878   ┆ 0.444659   ┆ 0.457447   ┆ 0.27381   ┆ 0.5       ┆ 1.225285  │
+│ 5M-ctx8192 ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ -h128      ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ timestral- ┆ crps     ┆ 0.080581   ┆ 0.441013   ┆ 0.468085   ┆ 0.281467  ┆ 0.5       ┆ 1.225285  │
+│ 28M-ctx204 ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ 8-h128     ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ timestral- ┆ crps     ┆ 0.080792   ┆ 0.440913   ┆ 0.457447   ┆ 0.293376  ┆ 0.5       ┆ 1.172772  │
+│ 28M-nosym- ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ ctx2048-h1 ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ …          ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ timestral- ┆ exceed98 ┆ 0.096918   ┆ 0.427548   ┆ 0.638298   ┆ 0.31762   ┆ 0.712766  ┆ 1.50535   │
+│ 123M-ctx20 ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ 48-h128    ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+│ naive-empi ┆ exceed98 ┆ 0.094383   ┆ 0.405639   ┆ 0.531915   ┆ 0.405639  ┆ 0.531915  ┆ 0.708915  │
+│ rical      ┆          ┆            ┆            ┆            ┆           ┆           ┆           │
+└────────────┴──────────┴────────────┴────────────┴────────────┴───────────┴───────────┴───────────┘
+[2026-12-17 23:08:13] re-profile fixed naive baseline + idle consistency check
+[naive-empirical] ctx_x_batch  ctx=   512 B=  1 H=  128 sym=True  thr=4 ->      11.4 ms  peak     229 MB  cpu x0.9
+[naive-empirical] ctx_x_batch  ctx=   512 B=  8 H=  128 sym=True  thr=4 ->      19.1 ms  peak     229 MB  cpu x1.0
+[naive-empirical] ctx_x_batch  ctx=  2048 B=  1 H=  128 sym=True  thr=4 ->      13.5 ms  peak     229 MB  cpu x1.1
+[naive-empirical] ctx_x_batch  ctx=  2048 B=  8 H=  128 sym=True  thr=4 ->      36.2 ms  peak     229 MB  cpu x1.1
+[naive-empirical] horizon      ctx=  2048 B=  8 H=   32 sym=True  thr=4 ->      47.0 ms  peak     229 MB  cpu x1.1
+[naive-empirical] horizon      ctx=  2048 B=  8 H=  512 sym=True  thr=4 ->      42.5 ms  peak     231 MB  cpu x1.1
+[naive-empirical] horizon      ctx=  2048 B=  8 H= 1024 sym=True  thr=4 ->      45.4 ms  peak     233 MB  cpu x1.0
+[naive-empirical] horizon      ctx=  2048 B=  8 H= 2048 sym=True  thr=4 ->      50.6 ms  peak     237 MB  cpu x1.1
+[naive-empirical] nosym        ctx=  2048 B=  1 H=  128 sym=False thr=4 ->      15.9 ms  peak     232 MB  cpu x1.2
+[naive-empirical] nosym        ctx=  2048 B=  8 H=  128 sym=False thr=4 ->      35.5 ms  peak     232 MB  cpu x1.1
+[naive-empirical] nosym        ctx=  8192 B=  1 H=  128 sym=False thr=4 ->      15.9 ms  peak     232 MB  cpu x1.3
+[naive-empirical] nosym        ctx=  8192 B=  8 H=  128 sym=False thr=4 ->      55.9 ms  peak     232 MB  cpu x1.1
+[naive-empirical] threads      ctx=  2048 B=  8 H=  128 sym=True  thr=1 ->      35.8 ms  peak     232 MB  cpu x1.1
+[naive-empirical] threads      ctx=  2048 B=  8 H=  128 sym=True  thr=2 ->      37.5 ms  peak     232 MB  cpu x1.0
+[naive-empirical] threads      ctx=  2048 B=  8 H=  128 sym=True  thr=8 ->      35.4 ms  peak     232 MB  cpu x1.1
+[28M] ctx_x_batch  ctx=   512 B=  1 H=  128 sym=True  thr=4 ->     235.5 ms  peak     362 MB  cpu x4.0
+[28M] ctx_x_batch  ctx=   512 B=  8 H=  128 sym=True  thr=4 ->     773.5 ms  peak     368 MB  cpu x4.0
+[28M] ctx_x_batch  ctx=  2048 B=  1 H=  128 sym=True  thr=4 ->     390.5 ms  peak     366 MB  cpu x4.1
+[28M] ctx_x_batch  ctx=  2048 B=  8 H=  128 sym=True  thr=4 ->    2035.5 ms  peak     383 MB  cpu x4.0

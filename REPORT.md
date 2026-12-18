@@ -1,0 +1,454 @@
+# Timestral on ESA-ADB telemetry (Mission 2): is it worth using?
+
+This report evaluates the four Timestral variants (Mistral AI, Oct 2026; 5M, 28M, 123M and 209M
+parameters) on the real telemetry of Mission 2 of the ESA Anomaly Detection Benchmark,
+**at the original sampling of the data**. Everything ran on a laptop with no GPU (Intel i5-8350U,
+4 physical cores, 15 GB RAM). Every number comes from `results/tables.md` (E1/E2), which
+`scripts/make_report.py` regenerates, or from `results/full_mission/` (E3).
+
+## Verdict
+
+**For forecasting telemetry, yes. For anomaly detection on this mission, not as the main
+detector: it does not beat a trivial adaptive limit check.**
+
+1. **Forecasting (E1): Timestral is clearly better than the baselines.**
+   - It reduces CRPS by 25-34 % against the naive baseline, with 95 % CIs well away from 0. The
+     gain holds at every lead from 15 s to 4 h.
+   - Its prediction intervals are well calibrated.
+   - Two requirements: standardise the input, and give it at least 2048 context steps.
+2. **Unsupervised online detection (E2): Timestral ties with or loses to the climatology.** The
+   climatology is the adaptive limit check built from the quantiles of the recent history, and it
+   costs almost nothing.
+   - The best Timestral configurations (5M or 28M with horizon 1024) reach F0.5 0.55-0.57,
+     against 0.57 for the climatology. The probability that they beat it is 0.31-0.51.
+   - The "natural" configurations (horizon 128) are significantly worse than the climatology:
+     F0.5 0.48-0.50, with P(beating it) = 0.02-0.03.
+   - 5M and 28M do beat the naive baseline (P(F0.5 > naive) = 0.73-0.99).
+   - At a fixed false-alarm budget, Timestral detects slightly more: recall 0.61-0.67 at
+     ≤ 1 FA/day, against 0.56 for the climatology and 0.53 for the naive baseline. With an
+     unsupervised threshold, it pays for that recall with more false alarms.
+3. **Model size does not help in either task.** 123M and 209M detect no better than 5M and cost
+   15-40× more. 209M is the worst detector of all.
+4. **If Timestral is used, use 5M.** Two options:
+   - Horizon 1024. It costs 0.6 s of CPU per channel-day, about 140 000× faster than real time
+     per channel.
+   - Horizon 128 with context 8192, if recall matters most.
+5. **Multivariate mode (channel group as joint input) does not help (§5.1).** It changes 0-3 of
+   94 detections (not significant), including on multivariate-local anomalies. It costs 3-4.5×
+   more CPU, so a multivariate 123M run is not worth it.
+6. **Full-mission streaming (E3) confirms this and adds a warning.**
+   - Streaming all 47 channels over 3.5 years, Timestral-5M and the climatology detect the same
+     number of channel-anomaly pairs (86 of 185 at k=3). Timestral raises 1.2-1.7× more false
+     alarms doing so.
+   - **Neither detector is usable on its own as an anomaly alarm.** Over the whole mission,
+     anomalies are so rare that fewer than 2 % of alarms point at one. Most alarms land on rare
+     nominal events, which these detectors also find, but cannot tell apart from anomalies.
+   - E2's F0.5 values rank detectors correctly, but they overstate production precision by about
+     two orders of magnitude, because E2 oversamples anomaly episodes.
+   - Timestral's forecasting advantage holds steadily across all 3.5 years.
+
+The forecasting gain does not carry over to detection because Mission 2 anomalies are large
+departures from recent behaviour, and any reasonable band catches them. Predicting the fine
+detail of nominal behaviour better adds no signal where it matters.
+
+## 1. Data and protocol
+
+**Data.**
+- 100 channels over 3.5 years (2000-01 → 2003-07), with 7.39 M samples per target channel.
+- The 47 target channels share a single timeline: an 18 s grid plus a second stream interleaved
+  every 270 s (gaps of 15.75 s + 2.25 s). There are almost no communication gaps.
+- Many channels are step-like: 80-98 % of their samples repeat the previous value.
+- The labels contain **31 anomalies** (186 channel-anomaly segments) and 613 rare nominal
+  events.
+
+**Native sampling.**
+- Every native sample is one model step. Nothing is interpolated.
+- Long gaps (> 5 × the median period) are inserted as missing (NaN) steps, capped at a quarter of
+  the context. In Mission 2 this rarely triggers, because there are almost no gaps.
+
+**Baselines.** Both use the same interface and the same 21 quantiles as Timestral.
+- *Naive*: the last value plus the empirical quantiles of the h-step changes in the context.
+- *Climatology*: the empirical quantiles of the last 4096 samples (~17 h), held flat over the
+  horizon. This is an adaptive limit check, like the out-of-limits monitoring operations teams
+  already run.
+
+**E1, forecasting.**
+- 376 origins: 8 per target channel, drawn at random across the mission, with no annotation in
+  the horizon.
+- Every configuration is scored on exactly the same origins.
+- Each origin gets one 1024-step forecast, sliced by lead. Truncating the horizon was checked not
+  to change the forecast (relative difference ~1e-6).
+
+**E2, online anomaly detection.**
+- Episodes:
+  - 94 channel-anomaly episodes: up to 4 channels per anomaly, window [start − 12 h, end + 6 h],
+    capped at 2 days.
+  - 60 random control days with no anomaly.
+  - In total, 144 channel-days and 2.1 M samples.
+- Inference is causal. Every 128 samples (~32 min) the model forecasts the next 128, and each
+  sample is scored on arrival against a forecast made before it. The model never sees a label.
+- Per-sample score: the distance outside the 98 % interval, in interval widths (`exceed98`).
+  Three other definitions are compared.
+- Alarms closer than 30 min are merged.
+
+**E3, full-mission streaming.**
+- The two best detectors of E2 by cost and quality (climatology, and Timestral-5M with context
+  2048 and horizon 1024) stream every target channel from the start of the mission to its end.
+- The per-channel online threshold warms up once, at the start, and then runs for 3.5 years.
+
+## 2. Metrics: which make sense here
+
+| Metric | Useful? | Why |
+|---|---|---|
+| MASE / WQL (GIFT-Eval) | No | Scale ≈ 0 on flat channels and values of ~1e-11: they blow up or divide by zero |
+| **Per-channel normalised CRPS and MAE, as skill vs naive** | **Yes, main E1 metric** | Same windows, the scale cancels, and it answers "does it beat something trivial?" |
+| 80/98 % interval coverage | Yes | The anomaly score depends on calibrated quantiles |
+| Sample-wise AUC-PR | Hardly | Dominated by long anomalies; barely separates models |
+| **Corrected event-wise F0.5 (ESA-ADB paper), TNR measured in time** | **Yes** | Rewards few, well-placed alarms. At native sampling the TNR must be measured in seconds, not rows |
+| **Recall at ≤ X false alarms/day** | **Yes, the operational one** | It is what an operations engineer decides on |
+| F0.5 at the *oracle* threshold | Only as a bound | Uses the test labels |
+| **F0.5/recall with the unsupervised online threshold (L2)** | **Yes, the production one** | k × 99.9th percentile of the channel's own past non-alarmed scores (12 h); k fixed a priori |
+
+With 31 anomalies, every comparison carries a **95 % cluster-bootstrap CI**: clusters are channels
+in E1, and anomalies plus control days in E2, paired against the other detectors.
+
+## 3. Resources (CPU, RAM, time)
+
+![resources](results/figures/resources.png)
+
+- **RAM is not a problem.** Peak RSS is 0.3 GB (5M), 0.4 GB (28M), 0.75-1.2 GB (123M) and
+  1.05-1.6 GB (209M). Loading 209M peaks at 1.8 GB because of the safetensors copy.
+- **Start-up:** ~7-8 s for `import torch`, plus 2 s (5M) to 15 s (209M) to load the model. Keep
+  the process resident rather than starting it per request.
+- **Latency per series** (H=128, 4 threads, best batch), for contexts 512 to 2048:
+
+  | Model | ms per series |
+  |---|---|
+  | 5M | 21-49 |
+  | 28M | 59-179 |
+  | 123M | 254-831 |
+  | 209M | 414-1539 |
+
+  The cost grows almost linearly with the context: 32 768 steps cost 1.1 s (5M) and 26 s (209M)
+  per series.
+- **Runtime settings:**
+  - 4 threads, matching the physical cores. 8 threads is slower because of hyper-threading.
+  - Batch 8. Batch 32 only helps 5M.
+  - `symmetric_averaging=False` halves the time for ≤ 0.01 of skill.
+  - A horizon up to 1024 steps costs about the same as 128, because it is a single decoding
+    block. Beyond that, the cost doubles per block.
+- **Real throughput in E2** (including window preparation and scoring), in CPU seconds per
+  channel-day of telemetry: 2.7 s for 5M and 10.2 s for 28M. For the 47 channels, 5M processes
+  one day of telemetry in ~2 min and 28M in ~8 min. Both are far faster than real time on a
+  laptop.
+- **123M/209M in E2:** 42 s and 31 s per channel-day (209M without symmetric averaging).
+  - The 123M figure is inflated because it ran alongside an unrelated process using ~2-3 cores.
+    Its clean cost, estimated from E1, is ~35-40 s.
+  - Even so, both are 15-40× more expensive than 5M.
+
+## 4. E1: does Timestral forecast the telemetry better?
+
+![forecasting](results/figures/forecast_skill.png)
+
+**Yes, clearly**, as long as the input is normalised and the context is ≥ 2048 steps (~8.5 h).
+
+| Model | ctx 512 | ctx 2048 | ctx 8192 | ctx 32768 | s/series (ctx 2048, H=1024) |
+|---|---|---|---|---|---|
+| 5M | 0.21 | 0.25 [0.18-0.31] | 0.31 | 0.32 | 0.09 |
+| 28M | 0.22 | 0.29 [0.23-0.34] | 0.32 | 0.33 | 0.33 |
+| 123M | 0.22 | 0.30 [0.25-0.35] | 0.34 [0.29-0.39] | n/a | 1.26 |
+| 209M | 0.22 | 0.30 [0.24-0.35] | 0.34 [0.29-0.39] | n/a | 1.34 |
+
+*CRPS skill against the naive baseline, leads 1-128 (~32 min). 95 % CIs from a bootstrap over
+channels.*
+
+- **The gain holds at every lead (15 s to 4 h) and for every channel type:**
+  - Noisy continuous channels: +0.35-0.37.
+  - Near-constant channels: +0.22-0.32.
+  - Step-like channels: only +0.08-0.13. This is where the naive baseline is almost unbeatable.
+- **The intervals are well calibrated:** 98 % coverage of 0.984-0.988, against 0.982 for the
+  naive baseline and 0.905 for the climatology.
+- **Context matters more than model size.**
+  - 5M with context 8192 (0.31; 0.21 s/series) matches or beats 28M and 123M with context 2048
+    (0.29-0.30; 0.33-1.26 s/series).
+  - No size makes up for a short context. With 512 every size stays at 0.21-0.22. With 128 the
+    model is unusable, because it diverges at long leads.
+- **Larger models add little.** 209M adds nothing over 123M. 123M adds little over 28M
+  (+0.01-0.03, overlapping CIs) at ~4× the cost.
+- **None of these ablations improves anything:**
+  - Multivariate mode with the channel group (×3.5 cost).
+  - The group's channels as covariates (×7).
+  - `log(dt)` as a covariate for the irregular sampling (×4).
+
+  All three give 0.289-0.290, against 0.289 without them. The irregular native sampling needs no
+  special treatment.
+- **Critical pitfall: normalisation.**
+  - Without standardising the input, the skill drops to −12/−19, with clearly negative CIs.
+  - The cause: Timestral sets `minimum_scale = 1e-6` internally, and channels 25-28 take values of
+    ~1e-11, so their quantiles come out ~2000× too wide.
+  - With per-series standardisation (median and standard deviation of the context), the output is
+    exactly scale-invariant.
+
+## 5. E2: does Timestral detect anomalies better?
+
+![cost-quality](results/figures/anomaly_cost_quality.png)
+![recall-FA](results/figures/anomaly_recall_fa.png)
+
+*Anomalies only: 94 channel-anomaly events from 31 anomalies. `exceed98` score, alarms closer than
+30 min merged. The test set is the anomaly episodes plus 30 control days. The other 30 control
+days are used only for the "deploy" threshold.*
+
+| Detector | CPU s / channel-day | Oracle F0.5 | Recall at ≤ 1 FA/day | **Online k=2**: F0.5 [95 % CI] · recall · FA/day | **Online k=3**: F0.5 [95 % CI] · recall · FA/day | P(online k=3 F0.5 > climatology) |
+|---|---|---|---|---|---|---|
+| naive | 0.25 | 0.41 | 0.53 | 0.40 [0.28-0.53] · 0.50 · 0.97 | 0.45 [0.30-0.60] · 0.46 · 0.66 | 0.005 |
+| **climatology** | **0.05** | 0.50 | 0.56 | **0.53** [0.39-0.67] · 0.59 · 0.59 | **0.57** [0.42-0.72] · 0.50 · 0.38 | — |
+| 5M, ctx 512, H 128 | 0.7 | 0.46 | 0.65 | 0.41 [0.29-0.54] · 0.62 · 1.17 | 0.46 [0.33-0.60] · 0.57 · 0.82 | 0.002 |
+| 5M, ctx 2048, H 128 | 2.7 | 0.51 | 0.61 | 0.44 [0.33-0.55] · 0.65 · 1.08 | 0.50 [0.36-0.64] · 0.55 · 0.65 | 0.03 |
+| 5M no-sym, ctx 2048, H 128 | 1.1 | 0.50 | 0.61 | 0.41 [0.30-0.53] · 0.64 · 1.23 | 0.46 [0.34-0.59] · 0.55 · 0.78 | 0.001 |
+| 5M, ctx 2048, H 32 | 7.8 | 0.50 | **0.67** | 0.42 [0.31-0.54] · 0.63 · 1.13 | 0.51 [0.38-0.64] · **0.56** · 0.65 | 0.06 |
+| 5M, ctx 8192, H 128 | 9.7 | 0.50 | 0.64 | 0.48 [0.36-0.59] · **0.66** · 0.93 | 0.53 [0.39-0.67] · **0.56** · 0.59 | 0.12 |
+| **5M, ctx 2048, H 1024** | **0.6** | **0.54** | 0.59 | **0.53** [0.41-0.64] · 0.56 · 0.58 | 0.55 [0.41-0.67] · 0.48 · 0.40 | 0.31 |
+| 28M, ctx 2048, H 128 | 10.2 | 0.50 | 0.61 | 0.43 [0.31-0.54] · 0.62 · 1.05 | 0.49 [0.35-0.61] · 0.54 · 0.67 | 0.02 |
+| 28M no-sym, ctx 2048, H 128 | 4.9 | 0.49 | 0.61 | 0.40 [0.29-0.51] · 0.60 · 1.14 | 0.46 [0.33-0.58] · 0.54 · 0.76 | 0.007 |
+| 28M, ctx 2048, H 1024 | 2.1 | **0.54** | 0.57 | 0.52 [0.39-0.64] · 0.57 · 0.60 | **0.57** [0.44-0.70] · 0.50 · 0.37 | 0.51 |
+| 123M, ctx 2048, H 128 | 41.9* | 0.43 | 0.64 | 0.47 [0.33-0.59] · 0.62 · 0.91 | 0.48 [0.33-0.63] · 0.53 · 0.66 | 0.02 |
+| 209M no-sym, ctx 2048, H 128 | 30.6* | 0.39 | 0.49 | 0.38 [0.26-0.49] · 0.60 · 1.29 | 0.43 [0.30-0.55] · 0.52 · 0.84 | 0.001 |
+
+*\* Inflated by contention with another process; see §3. The full tables, with every score kind
+and threshold, are in `results/tables.md`. 95 % CIs from a cluster bootstrap over 61 clusters
+(anomalies + control days), paired between detectors.*
+
+**Reading:**
+- **Against the naive baseline, Timestral wins.** It has more recall at the same false-alarm
+  budget (P(recall > naive) = 0.80-1.00).
+- **Against the climatology, it does not.** In online mode the climatology gives the best F0.5
+  with fewer false alarms. Timestral with H ≤ 128 catches a few more events (recall 0.53-0.66
+  against 0.50-0.59), at the cost of ~1.6-1.8× more false alarms at the same k.
+- **The long horizon (H=1024) is Timestral's best detection variant, and also its cheapest** (one
+  forecast every ~4 h). Its band is wider and steadier, closer to the climatology. That the
+  "slow" band beats the precise one again suggests the useful signal is the size of the
+  departure, not the fine detail of the forecast.
+- **Context:** going from 2048 to 8192 raises recall a little (+0.01-0.02) at 3.6× the cost. With
+  512, F0.5 drops (0.46 at both the oracle threshold and online k=3).
+- **Symmetric averaging:** turning it off costs 0.03-0.04 of online F0.5 (5M: 0.50 → 0.46 at
+  k=3) for half the price. It matters more for detection than for forecasting (≤ 0.01 of skill).
+- **Score definition:**
+  - `exceed98` is the best for Timestral (oracle 0.50-0.54).
+  - `exceed80` and `zmed` collapse (0.18-0.29). The 80 % interval of a good forecaster is too
+    narrow, so it fires on nominal noise.
+  - `crps` sits in between (0.44-0.49).
+- **All annotations** (anomalies plus rare nominal events) tell the same story. Oracle F0.5 is
+  0.80 for the climatology, 0.80 for Timestral-5M and 0.66 for the naive baseline.
+
+**Caveats about the metric:**
+- Without merging alarms, Timestral H=128 "rises" to F0.5 ≈ 0.58 online, but at 1.6-2.3 FA/day
+  instead of 0.65.
+  - The reason: the corrected event-wise F0.5 counts every alarm fragment inside an anomaly as a
+    hit, so fragmentation inflates precision.
+  - This is why the merge is fixed at 30 min, and why recall at a fixed FA/day is always reported
+    alongside.
+- Sample-wise AUC-PR (0.09-0.10 for every detector) does not separate the models.
+
+### 5.1 Multivariate mode (channel group as joint input)
+
+Multivariate-local anomalies were the weakest type (E3 per-channel recall 0.31). The test was
+whether forecasting each target jointly with the other target channels of its `group` (2-6
+channels; about 21 % of forecast rows come from channels without a group partner, which stay univariate) catches them better. Three configurations
+were rerun in multivariate mode on the same 154 E2 episodes; the score is still the target
+channel's own `exceed98`.
+
+| Config (exceed98, merge30m) | Oracle F0.5 uni → mv | Recall ≤ 1 FA/day uni → mv | Online k=3 F0.5 uni → mv | Online k=3 recall uni → mv | Online k=3 FA/day uni → mv | CPU s/channel-day uni → mv |
+|---|---|---|---|---|---|---|
+| 5M ctx2048 H1024 | 0.540 → 0.552 | 0.585 → 0.617 | 0.549 → 0.547 | 0.479 → 0.468 | 0.396 → 0.384 | 0.6 → 1.8 |
+| 28M ctx2048 H1024 | 0.539 → 0.544 | 0.574 → 0.585 | 0.573 → 0.567 | 0.500 → 0.500 | 0.372 → 0.384 | 2.1 → 5.4 |
+| 28M ctx2048 H128 | 0.496 → 0.507 | 0.606 → 0.628 | 0.486 → 0.523 | 0.543 → 0.574 | 0.673 → 0.613 | 10.2 → 46.1 |
+
+Online k=3 detections by anomaly type (94 anomaly events in the test episodes):
+
+| Config | Multivariate-Global (36) | Multivariate-Local (49) | Univariate-Local (9) |
+|---|---|---|---|
+| Climatology | 21 | 23 | 3 |
+| 5M H1024 uni / mv | 23 / 23 | 19 / 18 | 3 / 3 |
+| 28M H1024 uni / mv | 23 / 22 | 21 / 22 | 3 / 3 |
+| 28M H128 uni / mv | 23 / 25 | 25 / 26 | 3 / 3 |
+
+Paired per-episode comparison, online threshold (events gained / lost by mv vs uni):
+
+| Config | k=2 | k=3 |
+|---|---|---|
+| 5M H1024 | +2 / −3 | +0 / −1 |
+| 28M H1024 | +2 / −1 | +1 / −1 |
+| 28M H128 | +2 / −0 (sign test p = 0.50) | +3 / −0 (p = 0.25) |
+
+**Reading.** Multivariate mode changes almost nothing.
+- The aggregate forecasts are nearly identical (5M: MAE 0.00827 vs 0.00828; 98 % coverage 0.930
+  vs 0.929).
+- Detection differences are 0-3 events out of 94, none significant.
+- Multivariate-local anomalies do not improve: 18-26 detected of 49, as in univariate mode.
+- The only consistent direction is 28M H128, which gains 3 events and slightly lowers FA/day.
+  Even there it does not beat climatology's F0.5 at k=3 (0.523 vs 0.570), and it costs 4.5×
+  more CPU.
+- RAM peaks at 2.0-2.5 GB, against 1.1-1.2 GB univariate.
+
+**Decision: a multivariate 123M run is not worth it.**
+- In univariate mode, 123M detects no better than 28M.
+- Multivariate mode adds nothing measurable at 5M or 28M.
+- A 123M multivariate E2 run would cost about 6-8 h of CPU for an expected gain within noise.
+
+The model probably fails to exploit cross-channel structure because Timestral's multivariate
+input is a set of related series, not a learned model of the dependencies between them. A
+multivariate-local anomaly breaks a relationship between channels while each channel stays
+within its own normal range. Such an anomaly needs an explicit cross-channel residual, for
+example the target's forecast error given the other channels' *observed* values (known
+covariates) instead of their joint forecast, or a dedicated multivariate detector.
+
+## 6. E3: streaming the whole mission
+
+*`scripts/run_full_mission.py`; every table in `results/full_mission/tables.md`. Each of the 47
+target channels is streamed from 2000-01 to 2003-07 (59 952 channel-days, 347 M samples). The
+online threshold (k × rolling 99.9 % of the channel's own past non-alarmed scores over 12 h)
+warms up once, at the start. `exceed98` score, alarms closer than 30 min merged. No label is
+used before scoring. Detectors: the climatology, Timestral-5M (context 2048, horizon 1024), and
+their union (alarm if either alarms).*
+
+**Cost.**
+- Timestral-5M streamed the whole mission in **5.3 h of wall time** (0.31 s per channel-day,
+  21 CPU-hours on 4 cores, peak RSS 1.1 GB). That is ~5 800× faster than real time for all 47
+  channels together.
+- The climatology took 0.76 h.
+
+**Three ways to count false alarms.** They answer different operational questions:
+- *Anomalies only*: an alarm on a rare nominal event is a false alarm. This is the strict view
+  of the ESA-ADB paper.
+- *Known events dropped*: alarms that overlap an annotated rare nominal event are discarded, as
+  an operator with a calendar of planned events would. This uses those labels, so it is an
+  optimistic view.
+- *All annotations*: every annotated event, anomaly or nominal, counts as something worth
+  flagging.
+
+**Per channel** (pooled over 47 channels; FA/day is per channel):
+
+| Detector | k | Recall (of 185) | FA/day, anomalies only | FA/day, known events dropped | Raw precision, known events dropped | F0.5, all annotations (recall) |
+|---|---|---|---|---|---|---|
+| climatology | 2 | 0.49 (91) | 0.53 | 0.36 | 0.5 % | 0.36 (0.86) |
+| climatology | 3 | 0.46 (86) | 0.24 | **0.09** | **1.7 %** | **0.66** (0.81) |
+| Timestral-5M H1024 | 2 | 0.51 (94) | 0.56 | 0.40 | 0.5 % | 0.33 (0.84) |
+| Timestral-5M H1024 | 3 | 0.46 (86) | 0.29 | 0.15 | 1.0 % | 0.54 (0.80) |
+| union | 3 | 0.50 (92) | 0.37 | 0.21 | 0.8 % | 0.48 (0.86) |
+
+**System level** (the alarms of all 47 channels merged into one stream, against the 31 anomaly
+IDs):
+
+| Detector | k | Anomalies detected | FA/day, anomalies only | FA/day, known events dropped | Anomalies detected, known events dropped |
+|---|---|---|---|---|---|
+| climatology | 3 | 21 / 31 | 3.4 | 2.7 | 19 / 31 |
+| Timestral-5M H1024 | 3 | 23 / 31 | 4.8 | 4.2 | 20 / 31 |
+| union | 3 | 24 / 31 | 6.6 | 5.9 | 21 / 31 |
+
+Dropping alarms that overlap known events also removes a few true detections at system level.
+Merging all 47 channels produces long alarm intervals, and some of them touch a rare nominal
+event on another channel.
+
+**Reading:**
+- **The E2 conclusion holds:** same recall, more false alarms.
+  - Per channel, at k=3 both detectors catch exactly 86 of 185 channel-anomaly pairs.
+  - Timestral raises 1.2× more false alarms in the anomalies-only view, and 1.65× more of the
+    alarms no known event explains.
+  - At system level, Timestral finds 2 more of the 31 anomalies at 1.4× the false-alarm rate.
+  - The union adds 6 channel-anomaly pairs (+3 %) and 1 system-level anomaly, for +0.12 FA/day per
+    channel.
+- **Precision collapses over the whole mission.**
+  - With the strict count, the raw precision is 0.6 % (climatology) and 0.5 % (Timestral) at
+    k=3. That is about 170 alarms per detected anomaly, and the corrected F0.5 is ≈ 0.01 for
+    every detector.
+  - The cause is the base rate, not the detectors. 185 channel-anomaly events in 59 952
+    channel-days is one per 324 channel-days, while E2 packed 94 anomaly episodes into 144
+    channel-days. E2's F0.5 ranks detectors, but it is not an estimate of production precision.
+- **Most alarms are real events.**
+  - 62 % of the climatology's alarms at k=3 overlap an annotated rare nominal event (14 339 → 5 408
+    once those are dropped).
+  - With all annotations counted as events, the climatology reaches F0.5 0.66 and recall 0.81,
+    and Timestral 0.54 and 0.80.
+  - Both detectors are good *event* detectors. What they cannot do, without labels or a calendar,
+    is tell an anomaly apart from a planned rare event.
+- **Detection delay:** when a channel-anomaly pair is detected, the first alarm arrives at the
+  anomaly's onset. The median delay is 0 min, the 75th percentile 0.9-1.5 min and the 90th
+  percentile 2.7-3 min, for every detector at k = 2-3.
+- **Over time:**
+  - The false-alarm rate stays flat (0.08-0.11 FA/day per channel for the climatology,
+    0.13-0.17 for Timestral, with known events dropped). The online threshold does not drift.
+  - Recall falls from 0.58 (2000) to 0.29-0.34 (2001) and 0.05 (2002). Most 2002 events belong
+    to one anomaly (`id_635`, class 25, 16 channels, 25 h), which both detectors miss on all 16 channels.
+    They also miss its 2001 class-25 sibling `id_637` on all 16 channels.
+  - This class of anomaly is invisible to residual-based detection on single channels, whatever
+    the forecaster.
+- **The forecast advantage is stable over the whole mission.**
+  - On nominal samples, Timestral's median nMAE is 0.046, against 0.071 for the climatology, and
+    it improves slightly over the years (0.059 → 0.043).
+  - Its 98 % coverage is 0.994, and 0.991 even for the worst 10 % of channels. For the climatology
+    it is 0.974, and 0.62 for the worst 10 %.
+
+## 7. Recommended workflow (if adopted)
+
+1. **Ingest** at native sampling into one parquet file per channel (`scripts/ingest_native.py`).
+   No grid is needed.
+2. **Run a resident process** with the model loaded once (this avoids 10-25 s of start-up), 4 torch
+   threads, and batches of 8 channels or windows.
+3. **For each channel, every N samples.** N = 1024 (~4 h) for detection, the best and cheapest
+   option in E2. N = 128 (~32 min) if the forecast itself is what you need.
+   1. Take the last 2048 native samples (~8.5 h) as context. 8192 gains +0.03-0.05 of skill at
+      ~3× the cost.
+   2. Standardise each series with the median and standard deviation of its context, forecast,
+      and de-standardise. This step is mandatory.
+   3. For forecasting, set `symmetric_averaging=False`: half the cost for ≤ 0.01 of skill. For
+      detection, keep it on, because turning it off costs ~0.04 of F0.5.
+4. **On each incoming sample**, compute `exceed98`: the distance outside the 98 % interval, in
+   interval widths.
+5. **Online threshold per channel:** k × the 99.9th percentile of the channel's own scores over
+   the last 12 h, excluding samples already alarmed, with 6 h of warm-up. k = 2-3 gives about
+   0.4-0.6 FA/day per channel. Merge alarms closer than 30 min.
+6. **No covariates and no multivariate mode.** They add nothing on this telemetry and multiply the
+   cost (multivariate: 3-4.5× CPU, about 2× RAM, no significant detection gain; §5.1).
+
+## 8. When Timestral does make sense, and next steps
+
+- **Forecasting itself** is where it adds real value (−30 % CRPS): trend prediction, on-board
+  resource planning, or filling telemetry gaps. Recommendation: 5M or 28M, context 2048-8192, no
+  covariates.
+- **As a second detector alongside the limit check**, not instead of it. At a fixed FA/day it
+  catches some anomalies the climatology misses. In E3, the union adds 3 % recall for +0.12
+  FA/day per channel. It is worth it only if alarms are triaged anyway.
+- **Whatever the detector, telling anomalies from rare nominal events is the real bottleneck.**
+  Over the mission, most alarms are real but nominal events. Masking planned events with a
+  command or operations calendar, or a supervised second stage on top of the alarms, would raise
+  precision far more than a better forecaster would.
+- **Before ruling it out completely:**
+  1. Repeat the evaluation on Missions 1 and 3, whose anomalies may be subtler. There, forecast
+     precision could matter more.
+  2. Try a combined score (for example, the maximum of both normalised scores) instead of the
+     alarm union.
+- **Do not use 123M or 209M** on CPU. They neither forecast nor detect better than 28M, and they
+  cost 4-40× more.
+
+**Limitations:**
+- There are only 31 anomalies, hence the wide CIs.
+- E1/E2 evaluate episodes. E3 removes that restriction, but its main view is still per channel;
+  the system-level view merges the per-channel alarms. Neither is directly comparable to the
+  ESA-ADB-anomaly-detection leaderboard, which uses multivariate detectors and its own
+  subset-specific evaluation.
+- In E3, the context padding and 6 h warm-up cover only up to 2000-01-02 16:08; the first
+  anomaly starts on 2000-03-01, so none is excluded. The known-events view
+  uses the rare-event labels, so it is an optimistic bound, not an unsupervised result.
+- The 123M/209M latencies in the thread and horizon sweeps overlapped with the data ingest
+  (`nice 19`). The idle re-measure was not possible, because an unrelated process was running, so
+  those rows may be overestimated by 10-30 %.
+
+## Reproducibility
+
+See `README.md`. The seeds are fixed (origins, episodes, bootstrap). The forecasts of every
+configuration are stored in `results/*/raw/` and `results/raw/full_mission/`, so scores,
+thresholds and post-processing can be re-evaluated without re-running inference.
+
+Known bias: the first-sweep latencies of 123M/209M were measured while the ingest ran in
+parallel (with `nice 19`). `scripts/recheck_resources.sh` re-measures those points, but it must
+run on an idle machine, and that was not possible in this session.

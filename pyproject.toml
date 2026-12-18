@@ -1,0 +1,43 @@
+[project]
+name = "timestral-benchmark"
+version = "0.1.0"
+description = "Benchmark of Mistral's Timestral forecasting models on ESA-ADB Mission 2 telemetry (native sampling)"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "timestral @ git+https://github.com/mistralai/timestral.git",
+    "torch>=2.4",
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "polars>=1.9",
+    "pyarrow>=16.0",
+    "scikit-learn>=1.4",
+    "psutil>=5.9",
+    "matplotlib>=3.8",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.uv]
+package = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

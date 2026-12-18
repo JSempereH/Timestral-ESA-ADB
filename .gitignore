@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.egg-info/
+
+# ESA-ADB mission data (raw download and processed parquet): rebuilt by
+# scripts/download_mission.sh + scripts/ingest_native.py
+data/
+
+# Model weights (Hugging Face cache): re-downloaded on first use
+models/
+
+# Mission-derived benchmark inputs and forecast caches: rebuilt by the `build` and
+# `run` steps. Only metrics, tables, figures and logs are tracked.
+results/**/raw/
+results/**/*.npz
+results/anomaly/episodes.parquet
+results/anomaly/episode_events.parquet

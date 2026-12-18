@@ -1,0 +1,8 @@
+Fetching 2 files:   0%|          | 0/2 [00:00<?, ?it/s]Fetching 2 files: 100%|██████████| 2/2 [00:00<00:00, 322.32it/s]
+running timestral-5M-mv-ctx2048-h1024 on 154 episodes ...
+  256s = 1.8 s per channel-day, peak 2012 MB
+Fetching 2 files:   0%|          | 0/2 [00:00<?, ?it/s]Fetching 2 files: 100%|██████████| 2/2 [00:00<00:00, 421.33it/s]
+running timestral-28M-mv-ctx2048-h1024 on 154 episodes ...
+  779s = 5.4 s per channel-day, peak 2220 MB
+running timestral-28M-mv-ctx2048-h128 on 154 episodes ...
+  6650s = 46.1 s per channel-day, peak 2450 MB
