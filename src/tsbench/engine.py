@@ -36,12 +36,70 @@ def virtual_positions(times_s: np.ndarray, gap_policy: str, gap_factor: float = 
     return np.concatenate([[0], np.cumsum(steps)]).astype(np.int64), period
 
 
+def aggregate(times_s: np.ndarray, values: np.ndarray, bin_s: float):
+    """Causal fixed-width bins on the absolute time grid.
+
+    Bin b covers [b * bin_s, (b + 1) * bin_s) and only exists once it has closed, so a
+    forecast origin at bin b uses bins < b. Returns (bin index, mean, std, count) for every
+    bin between the first and the last sample; empty bins are NaN.
+    """
+    b = np.floor(np.asarray(times_s, np.float64) / bin_s).astype(np.int64)
+    b0 = int(b[0])
+    k = b - b0
+    n = int(k[-1]) + 1
+    v = np.asarray(values, np.float64)
+    cnt = np.bincount(k, minlength=n)
+    s1 = np.bincount(k, v, minlength=n)
+    s2 = np.bincount(k, v * v, minlength=n)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = s1 / cnt
+        std = np.sqrt(np.maximum(s2 / cnt - mean * mean, 0.0))
+    return np.arange(b0, b0 + n), mean, std, cnt
+
+
+def forecast_at(model, series: np.ndarray, origins: np.ndarray, context: int, horizon: int, batch: int = 16,
+                min_context_obs: int = 32):
+    """Forecasts from explicit origins of a regular series (NaN = missing).
+
+    Origin o uses series[o - context : o] and predicts series[o : o + horizon]. Returns
+    (F (n, horizon, Q) float32 with NaN rows where the context was too empty, embeddings
+    (n, d) or None).
+    """
+    series = np.asarray(series, np.float32)
+    origins = np.asarray(origins, np.int64)
+    F = None
+    E = None
+    for i in range(0, len(origins), batch):
+        ob = origins[i : i + batch]
+        ctx = np.full((len(ob), 1, context), np.nan, np.float32)
+        for j, o in enumerate(ob):
+            lo = max(0, o - context)
+            ctx[j, 0, context - (o - lo):] = series[lo:o]
+        ok = np.isfinite(ctx[:, 0]).sum(-1) >= min_context_obs
+        if not ok.any():
+            continue
+        qf = model.forecast(ctx[ok], horizon)[:, 0]
+        if F is None:
+            F = np.full((len(origins), horizon, qf.shape[-1]), np.nan, np.float32)
+        F[i + np.flatnonzero(ok)] = qf
+        emb = getattr(model, "last_embeddings", None)
+        if getattr(model, "capture_embeddings", False) and emb is not None:
+            if E is None:
+                E = np.full((len(origins), emb.shape[-1]), np.nan, np.float32)
+            E[i + np.flatnonzero(ok)] = emb[:, 0]
+    if F is None:
+        F = np.full((len(origins), horizon, 21), np.nan, np.float32)
+    return F, E
+
+
 @dataclass
 class RollingResult:
     qf: np.ndarray          # (n, Q) quantile forecast for every evaluated native sample
     valid: np.ndarray       # (n,) bool: a forecast exists for this sample
     n_origins: int
     n_model_steps: int      # forecast steps actually computed (cost proxy)
+    origin_index: np.ndarray | None = None  # (n_origins,) native sample index of each origin
+    emb: np.ndarray | None = None           # (n_origins, d) context embedding per origin
 
 
 def rolling_forecast(
@@ -71,16 +129,18 @@ def rolling_forecast(
 
     # Origins are anchored on native samples: each origin sits on the first sample not
     # covered by the previous one, so a gap re-anchors on the first post-gap sample.
-    origins_l = []
+    origins_l, origin_i = [], {}
     i = eval_start
     while i < eval_end:
         o = int(pos[i])
         origins_l.append(o)
+        origin_i[o] = i
         i = int(np.searchsorted(pos, o + stride, "left"))
     origins = np.asarray(origins_l, dtype=np.int64)
 
     q_count = None
     out_q: dict[int, np.ndarray] = {}
+    out_e: dict[int, np.ndarray] = {}
     for i in range(0, len(origins), batch):
         ob = origins[i : i + batch]
         ctx = np.full((len(ob), series.shape[0], context), np.nan, np.float32)
@@ -98,6 +158,10 @@ def rolling_forecast(
         q_count = qf.shape[-1]
         for o, f in zip(ob[ok], qf):
             out_q[int(o)] = f
+        emb = getattr(model, "last_embeddings", None)
+        if getattr(model, "capture_embeddings", False) and emb is not None:
+            for o, e in zip(ob[ok], emb[:, 0]):
+                out_e[int(o)] = e
 
     n = eval_end - eval_start
     q_count = q_count or 21
@@ -114,4 +178,7 @@ def rolling_forecast(
         F = np.stack([out_q[int(o)] for o in okeys])  # (n_orig, H, Q)
         res[inside] = F[k[inside], lead[inside]]
         valid = inside
-    return RollingResult(qf=res, valid=valid, n_origins=len(out_q), n_model_steps=len(out_q) * horizon)
+    okeys_all = sorted(out_q)
+    emb_arr = np.stack([out_e[o] for o in okeys_all]) if out_e else None
+    return RollingResult(qf=res, valid=valid, n_origins=len(out_q), n_model_steps=len(out_q) * horizon,
+                         origin_index=np.array([origin_i[o] for o in okeys_all], np.int64), emb=emb_arr)

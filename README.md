@@ -26,11 +26,8 @@ Results, figures and the recommendation: [`REPORT.md`](REPORT.md). All numeric t
 ```bash
 uv sync --extra dev                       # CPU-only torch, timestral from GitHub
 scripts/download_mission.sh 2             # 4.1 GB from Zenodo, md5-verified, unzipped to data/raw/
-.venv/bin/python scripts/ingest_native.py --mission 2   # ~11 min, peak 2.2 GB RAM
-```
-
-```bash
-.venv/bin/python scripts/download_models.py   # 1.4 GB, pinned HF revisions, into models/hf
+.venv/bin/python scripts/ingest_native.py --mission 2   # ~12 min, peak 2.1 GB RAM
+.venv/bin/python scripts/download_models.py             # 1.4 GB, pinned HF revisions, into models/hf
 ```
 
 Model weights are cached in `models/hf` (`HF_HOME` is set by `tsbench/__init__.py`) at the revisions
@@ -51,11 +48,31 @@ scripts/run_all.sh                                     # E1 + E2 runs and scorin
 .venv/bin/python scripts/run_full_mission.py score    # E3: online thresholds + metrics (~20 min)
 .venv/bin/python scripts/run_full_mission.py report   # E3: results/full_mission/tables.md
 .venv/bin/python scripts/make_report.py                # results/tables.md + results/figures/*.png
-.venv/bin/python -m pytest -q                          # metric / engine unit tests
+.venv/bin/python scripts/bench_change.py build      # E4: 66 hosts, 620 injected changes (needs data/; ~5 min)
+.venv/bin/python scripts/bench_change.py run        # E4: forecasts, 16 configs (~11 h on a 4-core laptop), resumable
+.venv/bin/python scripts/bench_change.py score      # E4: per-channel CUSUM calibration + alarms (~2.5 h, --workers 2)
+.venv/bin/python scripts/bench_change.py report     # E4: results/change/tables.md + figures
+.venv/bin/python -m pytest -q                          # metric / engine / change-detection unit tests
 ```
 
 Every run caches its forecasts (`results/*/raw/`, `results/raw/full_mission/`), so scores, thresholds and post-processing can be
 re-evaluated without inference. Only one model-heavy process runs at a time (15 GB laptop).
+To move an unfinished E4 run to another machine, copy `results/change/` whole (forecast caches in `raw/`, ~3.8 GB):
+`run` skips every host whose forecasts are current and writes each host atomically, so it can be stopped at any time.
+
+## Reproducibility check
+
+A clean copy holding only the git-tracked files was rebuilt from scratch on 2026-12-18:
+- `uv sync`, the tests, and the pinned weight download all worked.
+- The Mission 2 download passed its md5 check, and the unzipped files are byte-identical to the
+  original.
+- The processed parquet files (103) and the E1/E2 benchmark sets (4 files) came out identical.
+- The baselines and Timestral-5M were rerun on E1, E2 and an E3 sample, and their forecasts are
+  **bit-identical** to the cached ones. CPU inference is deterministic with the pinned versions.
+- Re-scoring every cached forecast reproduced every E1/E2/E3 metric table exactly.
+
+The only differences were the measured CPU-time columns of the rerun configurations, and the
+cost-axis figure built from them.
 
 ## Layout
 
@@ -66,7 +83,9 @@ re-evaluated without inference. Only one model-heavy process runs at a time (15 
 | `src/tsbench/engine.py` | causal rolling-origin forecasting on native samples, gap handling |
 | `src/tsbench/metrics.py` | forecast metrics, anomaly scores, time-weighted corrected event-wise F0.5, online threshold |
 | `src/tsbench/profiling.py` | wall/CPU time and sampled peak RSS per code block |
-| `scripts/` | download, ingest, the three benchmarks, report |
+| `src/tsbench/inject.py` | E4: host reference statistics and subtle-change generators (trend, level, variance, seasonal) |
+| `src/tsbench/changepoint.py` | E4: CUSUM with restart, lagged references, embedding drift score, prognostic metrics |
+| `scripts/` | download (data, weights), ingest, the four benchmarks, report |
 
 ## Design decisions worth knowing
 

@@ -15,3 +15,6 @@ results/**/raw/
 results/**/*.npz
 results/anomaly/episodes.parquet
 results/anomaly/episode_events.parquet
+
+# E4 scratch logs (the cost record that matters is results/change/runs.jsonl)
+results/change/*.log

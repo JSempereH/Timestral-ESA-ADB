@@ -121,6 +121,11 @@ class TimestralModel:
         self.clip_nonnegative = clip_nonnegative
         self.batch_size = batch_size
         self.normalize = normalize
+        self.capture_embeddings = False
+        self.last_embeddings: np.ndarray | None = None
+        self._emb_want = False
+        self._emb_buf = None
+        self._emb_hooked = False
         self.name = f"timestral-{size}" + ("" if symmetric_averaging else "-nosym") + ("" if normalize else "-raw")
 
     @property
@@ -145,11 +150,37 @@ class TimestralModel:
         sc = np.where(np.isfinite(sc) & (sc > 0), sc, fallback)
         return loc, sc
 
+    def enable_embeddings(self, n_patches: int = 4) -> None:
+        """Make every `forecast` call also set `last_embeddings` (B, V, d_model + 2).
+
+        The vector is the mean of the transformer's last-layer output over the last
+        `n_patches` context patches (first pass only, i.e. not the mirrored pass of the
+        symmetric averaging), followed by the input location and log-scale used for
+        standardisation. Timestral normalises every patch internally, so the location and
+        scale carry the level/spread information the tokens may lose. The hook only reads
+        tensors: forecasts are unchanged.
+        """
+        self.capture_embeddings = True
+        self._emb_n = n_patches
+        if self._emb_hooked:
+            return
+
+        def hook(module, args, out):
+            if not self._emb_want:
+                return
+            enc = getattr(args[1], "enc_len", None) if len(args) > 1 else None
+            h = out[:, :enc] if enc is not None else out
+            self._emb_buf = h[:, -self._emb_n :].mean(1).float().cpu().numpy()
+            self._emb_want = False
+
+        self.f.model.transformer.register_forward_hook(hook)
+        self._emb_hooked = True
+
     def forecast(self, context: np.ndarray, horizon: int, past_covariates: np.ndarray | None = None) -> np.ndarray:
         x = np.asarray(context, dtype=np.float64)
         if x.ndim == 2:
             x = x[:, None]
-        outs = []
+        outs, embs = [], []
         for i in range(0, x.shape[0], self.batch_size):
             xb = x[i : i + self.batch_size]
             kw = {}
@@ -164,10 +195,19 @@ class TimestralModel:
                 xin = ((xb - loc) / sc).astype(np.float32)
             else:
                 xin = xb.astype(np.float32)
+            self._emb_want = self.capture_embeddings
             fc = self.f.forecast(
                 xin, prediction_length=horizon, symmetric_averaging=self.symmetric_averaging,
                 clip_nonnegative=self.clip_nonnegative and not self.normalize, **kw,
             )
+            if self.capture_embeddings:
+                b, v = xb.shape[:2]
+                e = self._emb_buf.reshape(b, v, -1)
+                if self.normalize:
+                    extra = np.concatenate([loc, np.log(sc)], axis=-1)  # (b, v, 2)
+                else:
+                    extra = np.zeros((b, v, 2))
+                embs.append(np.concatenate([e, extra], axis=-1).astype(np.float32))
             q = fc.quantiles.double().cpu().numpy()
             if self.normalize:
                 q = q * sc[..., None] + loc[..., None]
@@ -176,6 +216,7 @@ class TimestralModel:
                     nonneg = obs.any(-1) & np.where(obs, xb >= 0, True).all(-1)
                     q = np.where(nonneg[..., None, None], np.maximum(q, 0.0), q)
             outs.append(q)
+        self.last_embeddings = np.concatenate(embs, axis=0) if embs else None
         return np.concatenate(outs, axis=0)
 
 
