@@ -481,8 +481,8 @@ What the results say:
    - the lagged forecast removes absorption but then ties with the climatology (5M-1h-lag at 7 days: level 0.24,
      ramp 0.48, against 0.22 and 0.48), and its test false-alarm rate is high (0.44 for 5M-1h-lag at 7 days, 1.9 for 28M-5min-lag).
 4. **Size does not help.** 28M embeddings (0.50) do not beat 5M (0.67), at 3.7x the CPU.
-   123M embeddings are worse still (0.31, test FA 0.021): 5M 0.67 > 28M 0.50 > 123M 0.31, so detection falls as the model
-   grows. 209M is running (§7.9).
+   123M (0.31, test FA 0.021) and 209M (0.47, test FA 0.014) are no better: 5M 0.67, 28M 0.50, 123M 0.31, 209M 0.47.
+   No larger model beats 5M, and the ordering is not monotonic in size (§7.9).
 5. **Resolution.** For embeddings, 5 min (0.67) is better than native (0.62), 1 h (0.59) and 1 min (0.59).
    Context 512 halves the cost for the same detection (0.66 at 0.62 CPU s per channel-day).
 
@@ -562,10 +562,23 @@ timings are not comparable and the cost table uses the laptop rows.
   See `docs/SOTA_PM.md` §6.
 
 ### 7.9 Larger embeddings (123M, 209M) at 5 min
-123M: embeddings 0.31 (test FA 0.021), residuals 0.09 (test FA 0.19), 5.9 CPU s per channel-day (shared machine, not
-comparable with the laptop rows). **209M: pending, being filled in.** Note for reproducibility: the first 209M run produced
-NaN forecasts because the local weights file did not match the published sha256; after re-downloading it (hash verified)
-the model works. Check the hash of every weights file against the Hugging Face revision pinned in `tsbench.models`.
+Same protocol as the rest of §7.3: large level and ramp changes (2 sigma) on the 29 steady hosts, 7 days, FA target 1/30 d.
+
+| Model | Embeddings | FA test | Residuals | FA test | CPU s / channel-day (shared machine) |
+|---|---|---|---|---|---|
+| 5M | 0.67 | 0.029 | 0.17 | 0.186 | 1.3 (laptop) |
+| 28M | 0.50 | 0.007 | 0.10 | 0.186 | 4.9 (laptop) |
+| 123M | 0.31 | 0.021 | 0.09 | 0.193 | 5.9 |
+| 209M | 0.47 | 0.014 | 0.09 | 0.186 | 9.2 |
+
+- **No larger model beats 5M**, and the residual detectors stay at 0.09-0.17 at every size with a test false-alarm rate of
+  about 0.19 against a target of 0.033. The CPU cost rises 4-7x for 123M and 209M.
+- The embedding result is not monotonic (123M is below 209M and 28M). With 29 steady hosts and 20 test hosts the differences between
+  28M, 123M and 209M are within noise; the robust statement is that none of them reaches 5M.
+- The CPU figures of 123M and 209M were measured on a second machine shared with other jobs, so they are not comparable with the laptop rows.
+- Reproducibility note: the first 209M run produced NaN forecasts because the local weights file did not match the published
+  sha256; after re-downloading it (hash verified) the model works. One 209M forecast file also failed its zip CRC when scoring and was
+  regenerated. Check the weights against the Hugging Face revision pinned in `tsbench.models`, and read every forecast file fully before scoring.
 
 ## 8. Recommended workflow (if adopted)
 

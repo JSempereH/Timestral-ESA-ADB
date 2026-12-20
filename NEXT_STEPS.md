@@ -1,14 +1,11 @@
-# E4 hand-off (delete this file once section 7.9 of REPORT.md is filled)
+# E4 hand-off (can be deleted)
 
 State on 2026-12-20: E4 is run, scored and written up (REPORT.md section 7, README key findings, docs/SOTA_PM.md for the
-non-Timestral comparison). The last piece is the 209M embedding detectors.
+non-Timestral comparison). All E4 runs are finished.
 
-## To do
-1. Fill REPORT.md section 7.9 and item 4 of section 7.3 with the 209M rows (`results/change/tables.md` after
-   `scripts/e4_embeddings_queue.sh` finishes: scores `123M-5min:*` and `209M-5min:*`, then rebuilds the report).
-   Compare with 5M (0.67), 28M (0.50) and 123M (0.31) embeddings on large level/ramp changes in steady hosts.
-2. Add one line to the REPORT verdict if 209M changes the picture ("bigger is not better").
-3. Delete this file.
+## Done
+Section 7.9 and item 4 of section 7.3 are filled with the 123M and 209M rows. 209M did not change the picture
+(embeddings 0.47, residuals 0.09). This file can be deleted.
 
 ## Not done
 - Fusion rules for production (embedding drift + PCA): only an OR of two detectors was evaluated, and the gain is within noise.
