@@ -18,3 +18,7 @@ results/anomaly/episode_events.parquet
 
 # E4 scratch logs (the cost record that matters is results/change/runs.jsonl)
 results/change/*.log
+
+# local integrity manifest (machine specific hashes)
+.integrity/
+*_download.log

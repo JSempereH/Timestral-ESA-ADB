@@ -1,0 +1,16 @@
+{
+ "phase": "done",
+ "config": "chb-5min:res",
+ "hosts_done": 66,
+ "hosts_total": 66,
+ "configs_done": 2,
+ "configs_total": 2,
+ "scored": [
+  "chb-1h:res",
+  "chb-5min:res"
+ ],
+ "started": "2026-12-19 19:06:35",
+ "finished": "2026-12-19 20:04:10",
+ "last": "scored chb-5min:res in 32 s",
+ "elapsed_s": 3398
+}

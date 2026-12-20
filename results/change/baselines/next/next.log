@@ -1,0 +1,35 @@
+2026-12-20 00:19:35 start 8 detectors, 4 workers
+2026-12-20 00:19:41 [1/8] scored base-glr-ar:1h in 6 s
+2026-12-20 00:19:42 [2/8] scored base-pcaf-fixed60:1h in 7 s
+2026-12-20 00:19:42 [3/8] scored base-pcaf-fixed7:1h in 7 s
+2026-12-20 00:19:42 [4/8] scored base-pcaf-fixed26:1h in 7 s
+2026-12-20 00:19:47 [5/8] scored base-glr-pcaf:1h in 5 s
+2026-12-20 00:19:47 [6/8] scored base-bocpd-pcaf:1h in 6 s
+2026-12-20 00:20:26 [7/8] scored base-bocpd-ar:1h in 44 s
+2026-12-20 00:20:51 [8/8] scored base-cnn:5min in 70 s
+2026-12-20 00:20:51 finished
+2026-12-20 00:21:07 start 7 detectors, 3 workers
+2026-12-20 00:21:13 [1/7] scored base-pcaf-fixed26:1h in 6 s
+2026-12-20 00:21:13 [2/7] scored base-pcaf-fixed7:1h in 6 s
+2026-12-20 00:21:13 [3/7] scored base-pcaf-fixed60:1h in 6 s
+2026-12-20 00:21:18 [4/7] scored base-glr-ar:1h in 5 s
+2026-12-20 00:21:19 [5/7] scored base-glr-pcaf:1h in 6 s
+2026-12-20 00:21:50 [6/7] scored base-bocpd-ar:1h in 37 s
+2026-12-20 00:21:52 [7/7] scored base-bocpd-pcaf:1h in 34 s
+2026-12-20 00:21:52 finished
+2026-12-20 00:21:59 start 8 detectors, 3 workers
+2026-12-20 00:23:35 [1/8] scored base-pcaf-fixed26:1h in 95 s
+2026-12-20 00:23:36 [2/8] scored base-pcaf-fixed7:1h in 97 s
+2026-12-20 00:23:37 [3/8] scored base-pcaf-fixed60:1h in 98 s
+2026-12-20 00:24:47 [4/8] scored base-glr-ar:1h in 72 s
+2026-12-20 00:25:05 [5/8] scored base-glr-pcaf:1h in 88 s
+2026-12-20 00:40:00 [6/8] scored base-bocpd-ar:1h in 983 s
+2026-12-20 00:41:04 [7/8] scored base-bocpd-pcaf:1h in 977 s
+2026-12-20 00:44:30 [8/8] scored base-cnn:5min in 1165 s
+2026-12-20 00:44:30 finished
+2026-12-20 11:31:48 start 4 detectors, 4 workers
+2026-12-20 11:33:26 [1/4] scored base-ar5-short-fixed26:5min in 99 s
+2026-12-20 11:33:27 [2/4] scored base-ar5-day-fixed26:5min in 99 s
+2026-12-20 11:33:28 [3/4] scored base-pca5-fixed7:5min in 101 s
+2026-12-20 11:33:32 [4/4] scored base-pca5-fixed26:5min in 104 s
+2026-12-20 11:33:32 finished

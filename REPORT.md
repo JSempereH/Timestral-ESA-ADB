@@ -4,7 +4,7 @@ This report evaluates the four Timestral variants (Mistral AI, Oct 2026; 5M, 28M
 parameters) on the real telemetry of Mission 2 of the ESA Anomaly Detection Benchmark,
 **at the original sampling of the data**. Everything ran on a laptop with no GPU (Intel i5-8350U,
 4 physical cores, 15 GB RAM). Every number comes from `results/tables.md` (E1/E2), which
-`scripts/make_report.py` regenerates, or from `results/full_mission/` (E3).
+`scripts/make_report.py` regenerates, from `results/full_mission/` (E3) or from `results/change/` (E4).
 
 ## Verdict
 
@@ -46,6 +46,17 @@ detector: it does not beat a trivial adaptive limit check.**
    - E2's F0.5 values rank detectors correctly, but they overstate production precision by about
      two orders of magnitude, because E2 oversamples anomaly episodes.
    - Timestral's forecasting advantage holds steadily across all 3.5 years.
+
+7. **Subtle, persistent changes (E4, §7): not with the forecast residual; the embedding drift is competitive but not better.**
+   - For a persistent change the forecaster absorbs the new level within days (100 % of a 2 sigma level shift by
+     days 3-7), so the Timestral residual detectors detect 0.1-0.36 of large level and ramp changes on steady hosts at
+     a usable false-alarm rate.
+   - The embedding drift of 5M at 5 min matches the climatology and a model-free CUSUM (0.67 vs 0.71 and 0.74) at a
+     test false-alarm rate of 0.03, and loses to a PCA fitted once on 26 days (0.74-0.79).
+   - Nothing detects small amplitude, period, phase or variance changes, nor the 27 % of hosts that wander
+     around their own reference. Larger models do not help (28M embeddings: 0.50).
+   - Prognostic of ramps is where Timestral helps: crossing-time error of 2-3 h against 19-23 h for a line fit,
+     with n = 15-30 injected ramps and no real run-to-failure data.
 
 The forecasting gain does not carry over to detection because Mission 2 anomalies are large
 departures from recent behaviour, and any reasonable band catches them. Predicting the fine
@@ -388,7 +399,175 @@ event on another channel.
   - Its 98 % coverage is 0.994, and 0.991 even for the worst 10 % of channels. For the climatology
     it is 0.974, and 0.62 for the worst 10 %.
 
-## 7. Recommended workflow (if adopted)
+## 7. E4: subtle, persistent changes (predictive maintenance)
+
+**Question.** Can Timestral catch a slow, persistent change (a drift, a level shift, a change in variance or in the
+seasonal shape) before it becomes an alarm, online and unsupervised? E1-E3 asked about anomalies that depart
+sharply from recent behaviour. Predictive maintenance asks for the opposite: a small change that stays.
+
+State of the art, sources and a wider comparison (PCA, matrix profile, PySAD, Chronos-Bolt, per-channel
+attribution) are in `docs/SOTA_PM.md`. Every number below comes from `results/change/tables.md` unless stated.
+
+### 7.1 Design
+- **Hosts.** 66 channel windows of Mission 2: 40 synthetic (nominal windows of 27 distinct channels, 20 periodic and
+  20 not; 20 for calibration, 20 for test) and 26 channels of the two real slow anomalies id_633 and id_635.
+- **Changes** (620 injected scenarios, magnitudes in units of the host's short-term sigma): ramp, level, variance,
+  seasonal amplitude, period and phase, each at 3-4 magnitudes. Each host also has a null twin with no change.
+  35 of 40 hosts are sample-and-hold (98 % of consecutive samples equal), so the injection only changes where the
+  host value changes (`INJECT_VERSION = 2`); a smooth injected delta created within-hold variance that the variance
+  and native detectors flagged whatever the size.
+- **Detectors**, all online and unsupervised, all scored with the same CUSUM-with-restart pipeline:
+  - classical CUSUM on the value (`ref-*`, no model);
+  - residual of the forecast median against its IQR (`:res`), for Timestral at native, 1 min, 5 min and 1 h, and for
+    the climatology;
+  - embedding drift (`:emb`): Hotelling T² plus SPE of the model's context embedding against a lagged 7-day bank;
+  - lagged forecasts (`-lag`): daily origins with an 8-day horizon, compared 1 or 7 days ahead.
+- **Calibration.** Each channel takes the smallest CUSUM threshold that stays silent over its own 26 nominal days
+  before monitoring (a channel with none is muted). One margin k per detector is fitted on the 20 calibration hosts'
+  null test week to hit 1 false alarm per 30 days (also 1 per 100 days). The 20 test hosts then give the false-alarm
+  rate actually obtained. Both rates are reported: they differ a lot for some detectors.
+- **Paired attribution.** A detection counts only if it precedes the first alarm of the scenario's null twin (same
+  channel, same threshold, identical data before the change), so a nominal alarm is never credited as a detection.
+- **Metrics.** Detection within 24 h and 7 days after onset, median delay, minimum detectable magnitude, prognostics
+  on ramps (time to cross the reference p99.9 limit, α-λ accuracy, prognostic horizon) and the real cases.
+
+### 7.2 Does the benchmark measure what it claims?
+Checked in `scripts/e4_sanity_injection_calibration.py` and `scripts/e4_sanity_baselines.py`:
+- **The injection is exact.** At day 7 the median level shift equals the requested magnitude (0.25 / 0.5 / 1 / 2 sigma)
+  and no scenario falls below half of it. Ramps reach 1.6 / 3.2 / 6.5 / 13 sigma.
+- **Muted channels are few** (1-9 of 66 per detector).
+- **On steady hosts it is sensitive.** The 29 steady synthetic hosts (nominal wander <= 1 sigma) are detected
+  at 0.7-0.8 by simple detectors for large level and ramp changes.
+- **The 11 wandering hosts are almost undetectable by any detector** (<= 0.09): sawtooth trends, quantised steps and
+  counters wander more than 1 sigma around their own lagged reference. That caps every global mean (27 % of hosts),
+  so the table below reports steady hosts separately.
+
+### 7.3 Results
+Detection within 7 days of the **largest level and ramp changes (2 sigma) on the 29 steady hosts**, at a target of
+1 false alarm per 30 days. `mean` is the detection over all kinds, magnitudes and hosts.
+
+| Detector | Large, steady | Mean (all) | FA calib | **FA test** | CPU s / channel-day |
+|---|---|---|---|---|---|
+| PCA on 24 h windows, fixed bank 7 d (not Timestral) | 0.79 | 0.38 | 0.014 | **0.079** | ~0 |
+| PCA, fixed bank 26 d (not Timestral) | 0.74 | 0.33 | 0.029 | **0.043** | ~0 |
+| Climatology residual, 1 h | 0.71 | 0.16 | 0.029 | **0.007** | 0.01 |
+| **Timestral 5M, 5 min, embeddings** | 0.67 | 0.19 | 0.029 | **0.029** | 1.33 |
+| **Timestral 5M, 5 min, context 512, embeddings** | 0.66 | 0.17 | 0.029 | **0.021** | 0.62 |
+| Timestral 5M, native, embeddings | 0.62 | 0.16 | 0.021 | 0.057 | 1.26 |
+| Timestral 5M, 1 h, embeddings | 0.59 | 0.12 | 0.014 | 0.007 | 0.91 |
+| Timestral 28M, 5 min, embeddings | 0.50 | 0.15 | 0.029 | 0.007 | 4.87 |
+| Chronos-Bolt-small, 1 h, residual (not Timestral) | 0.43 | 0.10 | 0.029 | 0.036 | n/m |
+| Timestral 28M, 1 h, residuals | 0.36 | 0.10 | 0.021 | 0.079 | 2.95 |
+| Timestral 5M, 5 min, residuals | 0.17 | 0.02 | 0.029 | 0.186 | 1.33 |
+| Timestral 5M, 1 h, residuals | 0.22 | 0.03 | 0.029 | 0.043 | 0.91 |
+| Classical CUSUM, 1 h (`ref-1h`) | 0.74 | 0.22 | 0.029 | **0.271** | ~0 |
+
+(n/m: not measured on a comparable machine.) The PCA and Chronos-Bolt rows come from `docs/SOTA_PM.md` and
+`results/change/baselines/`. **The test false-alarm rate matters as much as the detection**: `ref-1h`, the 1-min and
+5-min residual detectors and the lagged ones detect well on paper but raise 0.18 to 3.0 false alarms per
+channel-day on the test hosts against a target of 0.033, because nominal regime changes fall in the test week.
+
+What the results say:
+1. **No detector of the main run reaches 80 % detection within 7 days at any magnitude of any change type at FA
+   1/30 d**: the minimum-detectable-magnitude table is empty.
+2. **Level and ramp are detectable; amplitude, period, phase and variance are not** (<= 0.45 for the best detector, a PCA,
+   at the largest magnitude; <= 0.24 for the Timestral embedding detector).
+3. **Timestral's best variant is the embedding drift, not the residual.** At a false-alarm rate close to the target
+   it matches the climatology and the model-free CUSUM on large changes (0.67 vs 0.71 and 0.74), and loses to PCA
+   (0.74-0.79). Residual detectors fail:
+   - a persistent change is absorbed by the forecaster. In the 40 hosts with a +2 sigma level change, the
+     forecast median follows the new level by days 3-7 (median per host 100 % for Timestral 5M, 28M and 5M with
+     context 512, 106 % for Chronos-Bolt). The residual only sees the change during that adaptation;
+   - the lagged forecast removes absorption but then ties with the climatology (5M-1h-lag at 7 days: level 0.24,
+     ramp 0.48, against 0.22 and 0.48), and its test false-alarm rate is high (0.44 for 5M-1h-lag at 7 days, 1.9 for 28M-5min-lag).
+4. **Size does not help.** 28M embeddings (0.50) do not beat 5M (0.67), at 3.7x the CPU.
+   123M embeddings are worse still (0.31, test FA 0.021): 5M 0.67 > 28M 0.50 > 123M 0.31, so detection falls as the model
+   grows. 209M is running (§7.9).
+5. **Resolution.** For embeddings, 5 min (0.67) is better than native (0.62), 1 h (0.59) and 1 min (0.59).
+   Context 512 halves the cost for the same detection (0.66 at 0.62 CPU s per channel-day).
+
+### 7.4 Prognostics (ramps, 1-h resolution)
+Time to cross the reference limit predicted from the lagged forecasts of Timestral, against a Theil-Sen line over
+the last 3 days. Median absolute error of the crossing time (h):
+
+| Ramp magnitude (sigma) | n | 5M-1h-lag | 28M-1h-lag | Theil-Sen 3 d |
+|---|---|---|---|---|
+| 0.25 | 15 | 15.0 | 9.5 | 15.6 |
+| 0.5 | 27 | 7.0 | 7.5 | 12.7 |
+| 1 | 29 | 3.0 | 2.5 | 22.7 |
+| 2 | 30 | 1.75 | 8.5 | 18.8 |
+
+The Timestral forecasts cross the limit with an error of 2-3 h for ramps of 1-2 sigma against 19-23 h for the
+straight-line fit, but the α-λ accuracy is low for both (0-0.14 for Timestral, 0-0.24 for Theil-Sen) and each row has
+n = 15-30 injected linear ramps. **There is no run-to-failure data in ESA-ADB, so remaining useful life is not
+validated**: this measures how well a forecast continues an injected ramp.
+
+### 7.5 Real slow anomalies (id_633: 10 channels, id_635: 16)
+Delay from the labelled start at FA 1/30 d (channels detected / within 24 h):
+
+| Detector | id_633 | id_635 |
+|---|---|---|
+| Timestral 5M, native, embeddings | 4 / 3 | 16 / 16 (median 9 h) |
+| Timestral 5M, 1 min, embeddings | 4 / 1 | 16 / 16 (median 11 h) |
+| Timestral 5M, 5 min, embeddings | 3 / 2 | 14 / 14 (median 16 h) |
+| Climatology 1 h | 7 / 5 | 13 / 0 (median 60 h) |
+| Classical CUSUM, 1 h | 5 / 3 | 14 / 14 (median 1.9 h) |
+| Timestral 5M, 1 h, residuals | 5 / 5 | 16 / 0 (median 26 h) |
+
+Two cases only. The first alarm of id_635 appears at 25.5 h for several residual detectors of different size and
+resolution, which points to a common event in the data and not to the model. The classical CUSUM is the fastest on
+id_635, and Timestral's embeddings detect all 16 channels. The cases do not separate Timestral from the baselines.
+
+### 7.6 Cost
+Measured on the laptop (i5-8350U, 4 cores), whole run of 66 hosts (7 112 channel-days):
+
+| Configuration | CPU s / channel-day | Peak RSS |
+|---|---|---|
+| Climatology (any resolution) | 0.01-0.02 | 0.2 GB |
+| 5M, 1 h, context 512 | 0.27 | 0.6 GB |
+| 5M, 5 min, context 512 | 0.62 | 0.6 GB |
+| 5M, 5 min | 1.33 | 0.5 GB |
+| 5M, 1 min | 1.56 | 0.5 GB |
+| 28M, 5 min | 4.87 | 0.6 GB |
+| 28M, 1 h | 2.95 | 0.7 GB |
+
+A second machine ran the last 28M lag configurations and the 123M/209M runs, with the CPU shared with other jobs; those
+timings are not comparable and the cost table uses the laptop rows.
+
+### 7.7 Design for production (what the evidence supports)
+- **Detector:** per-channel CUSUM on the **embedding drift of Timestral 5M at 5 min, context 512**, calibrated per
+  channel on its own nominal past (0.66 detection at FA test 0.021 for 0.62 CPU s per channel-day). Do not use the
+  residual of a rolling forecast for persistent changes.
+- **Cadence:** one forecast origin per 48 five-minute bins (4 h, 6 per day). 1-h bins (origin every 6 h) are cheaper
+  but detect less (0.59).
+- **Context:** 512 five-minute bins (~43 h) for the same detection at half the cost; 2048 is not needed.
+- **Embedding storage:** one vector of 194-386 floats per origin and channel (~1 to 9 KB per channel-day),
+  enough for the lagged 7-day bank. Under 1 GB per year for the 47 target channels.
+- **Alarm fusion: not tested here.** A model-free CUSUM or a PCA catches the cases the embedding misses (id_635 in
+  the first hours); combining them is the obvious next step, but no fusion rule was evaluated.
+- **Wandering channels** (sawtooth, quantised, counters) need their own treatment: none of the detectors tested
+  handles them.
+- **Not Timestral-specific advice:** a PCA fitted once on 26 days of nominal data detects as much at a lower cost,
+  and the only advantage found for Timestral is the prognostic of ramps and the forecasting skill of §4.
+
+### 7.8 Limitations
+- 20 test hosts: the false-alarm rate is resolved to one alarm (1/140 channel-days), and the detection rates have
+  wide intervals. 1/100 d is resolved only to about one alarm.
+- One mission, synthetic injected changes on real windows, two real cases.
+- Most hosts are sample-and-hold, which favours detectors that track the level and penalises the ones that need
+  smooth variance.
+- 11 of 40 synthetic hosts are not detectable by any detector tested.
+- The multichannel PCA with per-channel attribution (`results/change/mv/`) did not work as a detector because the
+  nominal score drifts; as a diagnostic it ranks the injected channel first in 25 % of the scenarios (chance 2 %).
+  See `docs/SOTA_PM.md` §6.
+
+### 7.9 Larger embeddings (123M, 209M) at 5 min
+123M: embeddings 0.31 (test FA 0.021), residuals 0.09 (test FA 0.19), 5.9 CPU s per channel-day (shared machine, not
+comparable with the laptop rows). **209M: pending, being filled in.** Note for reproducibility: the first 209M run produced
+NaN forecasts because the local weights file did not match the published sha256; after re-downloading it (hash verified)
+the model works. Check the hash of every weights file against the Hugging Face revision pinned in `tsbench.models`.
+
+## 8. Recommended workflow (if adopted)
 
 1. **Ingest** at native sampling into one parquet file per channel (`scripts/ingest_native.py`).
    No grid is needed.
@@ -410,7 +589,7 @@ event on another channel.
 6. **No covariates and no multivariate mode.** They add nothing on this telemetry and multiply the
    cost (multivariate: 3-4.5× CPU, about 2× RAM, no significant detection gain; §5.1).
 
-## 8. When Timestral does make sense, and next steps
+## 9. When Timestral does make sense, and next steps
 
 - **Forecasting itself** is where it adds real value (−30 % CRPS): trend prediction, on-board
   resource planning, or filling telemetry gaps. Recommendation: 5M or 28M, context 2048-8192, no

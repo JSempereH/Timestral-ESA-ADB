@@ -18,6 +18,9 @@ Results, figures and the recommendation: [`REPORT.md`](REPORT.md). All numeric t
 - **Bigger is not better.** 123M/209M detect no better than 5M/28M at 4-40x the CPU cost.
 - **Covariates and multivariate mode add nothing** (covariates tested on forecasting, multivariate on
   both), at 3-7x the cost.
+- **Subtle persistent changes (E4): not via the forecast residual.** The forecaster absorbs a persistent change
+  within days; Timestral's embedding drift (5M, 5 min) matches a climatology or a model-free CUSUM on large
+  level/ramp changes but loses to a PCA fitted once. Nothing detects small variance/seasonal changes.
 - **Over the whole mission, the bottleneck is rare nominal events**, not the forecaster: with them
   counted as events, F0.5 is 0.54-0.66; for anomalies alone it is < 0.02.
 

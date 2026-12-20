@@ -83,6 +83,9 @@ CONFIGS = [
     {"name": "28M-1h", "model": "timestral-28M", "res": "1h", "ctx": 2048, "h": 24, "stride": 6, "mode": "roll"},
     {"name": "28M-5min-lag", "model": "timestral-28M", "res": "5min", "ctx": 2048, "h": 8 * 288, "stride": 288, "mode": "lag"},
     {"name": "28M-1h-lag", "model": "timestral-28M", "res": "1h", "ctx": 2048, "h": 8 * 24, "stride": 24, "mode": "lag"},
+    # larger models, added after E4 showed the embedding detector is Timestral's best variant: do bigger embeddings help?
+    {"name": "123M-5min", "model": "timestral-123M", "res": "5min", "ctx": 2048, "h": 48, "stride": 48, "mode": "roll"},
+    {"name": "209M-5min", "model": "timestral-209M", "res": "5min", "ctx": 2048, "h": 48, "stride": 48, "mode": "roll"},
 ]
 CFG = {c["name"]: c for c in CONFIGS}
 
