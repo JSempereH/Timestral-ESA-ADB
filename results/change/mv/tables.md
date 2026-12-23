@@ -14,7 +14,7 @@
 | base-pca-fixed60:1h | 1/100d | 7 | 0.0071 | 0.0143 |
 | base-pca-fixed7:1h | 1/30d | 2 | 0.0143 | 0.0786 |
 | base-pca-fixed7:1h | 1/100d | 5 | 0 | 0.0214 |
-| clim-1h:res | 1/30d | 5 | 0.0286 | 0.0071 |
+| clim-1h:res | 1/30d | 5 | 0.0286 | 0.0143 |
 | clim-1h:res | 1/100d | 8 | 0.0071 | 0 |
 | mvpca-fixed26:1h | 1/30d | 7 | 0 | 0 |
 | mvpca-fixed26:1h | 1/100d | 7 | 0 | 0 |
@@ -24,8 +24,8 @@
 | mvpca-lag-fixed26:1h | 1/100d | 14 | 0.0071 | 0 |
 | mvpca-lag-fixed7:1h | 1/30d | 0 | 0 | 0 |
 | mvpca-lag-fixed7:1h | 1/100d | 0 | 0 | 0 |
-| ref-1h | 1/30d | 3 | 0.0286 | 0.2714 |
-| ref-1h | 1/100d | 5 | 0.0071 | 0.2071 |
+| ref-1h | 1/30d | 3 | 0.0286 | 0.0643 |
+| ref-1h | 1/100d | 5 | 0.0071 | 0.0286 |
 
 ## Detection within 7 days at FA 1/30d (by change type)
 
@@ -35,12 +35,12 @@
 | base-pca-fixed26:1h | 0.08 | 0.34 | 0.42 | 0.32 | 0.52 | 0.22 | 0.33 |
 | base-pca-fixed60:1h | 0.1 | 0.28 | 0.35 | 0.23 | 0.48 | 0.18 | 0.28 |
 | base-pca-fixed7:1h | 0.17 | 0.42 | 0.47 | 0.35 | 0.53 | 0.29 | 0.38 |
-| clim-1h:res | 0.03 | 0.22 | 0.05 | 0.02 | 0.48 | 0 | 0.16 |
+| clim-1h:res | 0.03 | 0.22 | 0.05 | 0.02 | 0.49 | 0 | 0.16 |
 | mvpca-fixed26:1h | 0 | 0 | 0 | 0 | 0.01 | 0 | 0 |
 | mvpca-fixed60:1h | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | mvpca-lag-fixed26:1h | 0 | 0.01 | 0 | 0 | 0.01 | 0 | 0 |
 | mvpca-lag-fixed7:1h | 0 | 0 | 0 | 0 | 0.02 | 0 | 0 |
-| ref-1h | 0.08 | 0.26 | 0.12 | 0.08 | 0.51 | 0.18 | 0.22 |
+| ref-1h | 0.08 | 0.27 | 0.12 | 0.08 | 0.52 | 0.18 | 0.23 |
 
 ## Detection within 7 days at FA 1/100d (by change type)
 
@@ -55,7 +55,7 @@
 | mvpca-fixed60:1h | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | mvpca-lag-fixed26:1h | 0 | 0.01 | 0 | 0 | 0.01 | 0 | 0 |
 | mvpca-lag-fixed7:1h | 0 | 0 | 0 | 0 | 0.02 | 0 | 0 |
-| ref-1h | 0.05 | 0.24 | 0.07 | 0.07 | 0.48 | 0.08 | 0.18 |
+| ref-1h | 0.05 | 0.24 | 0.07 | 0.07 | 0.49 | 0.08 | 0.19 |
 
 ## Attribution (raw): rank of the injected channel among 47, after the change
 

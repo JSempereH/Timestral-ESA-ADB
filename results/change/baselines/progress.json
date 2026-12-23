@@ -1,9 +1,9 @@
 {
- "total": 5,
- "done": 5,
- "started": "2026-12-19 23:16:44",
- "finished": "2026-12-19 23:19:25",
+ "total": 17,
+ "done": 17,
+ "started": "2026-12-22 11:58:52",
+ "finished": "2026-12-22 13:03:57",
  "running": [],
- "last": "scored base-kf-q1e-4:1h in 60 s",
- "elapsed_s": 162
+ "last": "scored base-loda:1h in 1228 s",
+ "elapsed_s": 3905
 }

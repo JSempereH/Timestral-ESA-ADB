@@ -15,6 +15,10 @@ dependencies = [
     "matplotlib>=3.8",
     "pyyaml>=6.0",
     "tqdm>=4.66",
+    "pydmd>=2025.8.1",
+    "dtaidistance>=2.5",
+    "hmmlearn>=0.3.3",
+    "pywavelets>=1.8",
 ]
 
 [project.optional-dependencies]

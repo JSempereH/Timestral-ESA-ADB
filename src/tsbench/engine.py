@@ -50,10 +50,14 @@ def aggregate(times_s: np.ndarray, values: np.ndarray, bin_s: float):
     v = np.asarray(values, np.float64)
     cnt = np.bincount(k, minlength=n)
     s1 = np.bincount(k, v, minlength=n)
-    s2 = np.bincount(k, v * v, minlength=n)
+    # Spread from deviations to the first sample of each bin: exactly 0 on constant bins. The textbook
+    # E[v^2] - E[v]^2 leaves rounding noise (~1e-8 |v|) that differs between raw and injected series.
+    d = v - v[np.searchsorted(k, k, "left")]
+    d1 = np.bincount(k, d, minlength=n)
+    d2 = np.bincount(k, d * d, minlength=n)
     with np.errstate(invalid="ignore", divide="ignore"):
         mean = s1 / cnt
-        std = np.sqrt(np.maximum(s2 / cnt - mean * mean, 0.0))
+        std = np.sqrt(np.maximum(d2 / cnt - (d1 / cnt) ** 2, 0.0))
     return np.arange(b0, b0 + n), mean, std, cnt
 
 

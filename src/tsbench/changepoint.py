@@ -146,7 +146,7 @@ def increments(z: np.ndarray, kinds=("up", "down", "spread")) -> np.ndarray:
         elif k == "down":
             c = -zz - K_ALLOW
         elif k == "spread":
-            c = (np.minimum(zz, 10.0) ** 2 - 1) / np.sqrt(2) - K_ALLOW
+            c = (np.clip(zz, -10.0, 10.0) ** 2 - 1) / np.sqrt(2) - K_ALLOW
         elif k == "pos":  # one-sided on an already positive-is-bad score
             c = zz - K_ALLOW
         else:

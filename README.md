@@ -18,9 +18,14 @@ Results, figures and the recommendation: [`REPORT.md`](REPORT.md). All numeric t
 - **Bigger is not better.** 123M/209M detect no better than 5M/28M at 4-40x the CPU cost.
 - **Covariates and multivariate mode add nothing** (covariates tested on forecasting, multivariate on
   both), at 3-7x the cost.
-- **Subtle persistent changes (E4): not via the forecast residual.** The forecaster absorbs a persistent change
-  within days; Timestral's embedding drift (5M, 5 min) matches a climatology or a model-free CUSUM on large
-  level/ramp changes but loses to a PCA fitted once. Nothing detects small variance/seasonal changes.
+- **Subtle persistent changes (E4): competitive on large changes, not better overall.** The residual of a rolling forecast
+  fails because the forecaster absorbs the change within days. Forecasts made 1-7 days ahead (0.74-0.83) and the embedding drift (0.67)
+  are close to a PCA fitted once (0.74-0.79) on large level/ramp changes; over all changes the PCA detects more, almost for free.
+  Nothing detects small changes reliably. A noise-robust DMD does not beat that PCA either (`REPORT.md` §7.10).
+- **Drifts over weeks need another tool.** A Mann-Kendall trend test on daily medians detects twice as many slow ramps as the fixed PCA
+  (0.30 against 0.15 in 60 days, `REPORT.md` §7.12); most are still missed, because many channels wander by themselves.
+- **Past events help as a hint, not as a verdict.** The right class is among the three most similar past alarms in 0.88 of the cases, but no threshold
+  supports "this has already happened" (`REPORT.md` §7.13). An unusual telecommand just before suggests a commanded operation (§7.14).
 - **Over the whole mission, the bottleneck is rare nominal events**, not the forecaster: with them
   counted as events, F0.5 is 0.54-0.66; for anomalies alone it is < 0.02.
 
@@ -77,6 +82,22 @@ A clean copy holding only the git-tracked files was rebuilt from scratch on 2026
 The only differences were the measured CPU-time columns of the rerun configurations, and the
 cost-axis figure built from them.
 
+**Second check, 2026-12-22.** All weights match the SHA-256 published on Hugging Face. Re-scoring the cached forecasts reproduced
+E1, E2 and E3 exactly. Forecasts recomputed for eight E4 host files are bit-identical for the files produced on the same laptop, and
+within 5e-4 standard deviations for the ones produced on a second machine. One corrupt E4 cache (Chronos-Bolt, `chb-5min/h050`,
+readable but all NaN) was regenerated. Two bugs in the E4 change scoring were fixed and the affected detectors rescored
+(see the correction note in `REPORT.md` section 7). A readable file is not necessarily a good one: check for NaN too.
+
+The DMD study runs with `scripts/bench_change_dmd.py run` and then `report` (~4 h with 7 workers; PyDMD). The context
+given with each alarm is measured afterwards with `scripts/explain_change.py` (`REPORT.md` §7.11).
+Slow drifts: `scripts/bench_change_slow.py build`, `run`, `peers` and `report` (~45 min).
+ATHMoS-like monitor and trends of daily descriptors: `scripts/bench_change_athmos.py run` and `report` (several hours; needs `bench_patterns.py prepare`).
+History, model age and refitting: `scripts/bench_change_deploy.py run` and `report` (~4 h with 1 worker, not resumable).
+Pattern memory: `scripts/bench_patterns.py prepare`, `pairs`, `embed`, `scan`, `drifts`, `alarms` and `report` (several hours; `alarms` needs the E3 scores of
+Timestral-5M). Example cards for the operator: `scripts/operator_card.py`.
+`dtaidistance`, `hmmlearn` and `pywavelets` are declared in `pyproject.toml` but are not in `uv.lock` yet: `uv sync` will add them to it.
+The E4 baselines need extra packages that are not in the lock file (see `scripts/bench_change_baselines.py`).
+
 ## Layout
 
 | Path | What |
@@ -88,6 +109,10 @@ cost-axis figure built from them.
 | `src/tsbench/profiling.py` | wall/CPU time and sampled peak RSS per code block |
 | `src/tsbench/inject.py` | E4: host reference statistics and subtle-change generators (trend, level, variance, seasonal) |
 | `src/tsbench/changepoint.py` | E4: CUSUM with restart, lagged references, embedding drift score, prognostic metrics |
+| `src/tsbench/dmd.py` | E4: noise-robust dynamic mode decomposition with PyDMD (optimized DMD, total least-squares start, bagging) |
+| `src/tsbench/athmos.py` | E4: novelty monitor that follows the published descriptions of ATHMoS (DLR) |
+| `src/tsbench/patterns.py` | pattern matchers of the DLR paper (DTW, APCA, Haar, GMM, HMM) and the usual daily profile |
+| `src/tsbench/commands.py` | telecommands as context: which unusual command was executed just before? |
 | `scripts/` | download (data, weights), ingest, the four benchmarks, report |
 
 ## Design decisions worth knowing

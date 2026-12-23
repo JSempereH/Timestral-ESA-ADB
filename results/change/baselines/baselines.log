@@ -19,3 +19,22 @@
 2026-12-19 23:18:31 [4/5] scored base-kf-q1e-2:1h in 107 s
 2026-12-19 23:19:25 [5/5] scored base-kf-q1e-4:1h in 60 s
 2026-12-19 23:19:25 finished
+2026-12-22 11:58:52 start 17 detectors, 2 workers
+2026-12-22 12:06:00 [1/17] scored base-pca-w7-r7:1h in 428 s
+2026-12-22 12:07:27 [2/17] scored base-pca-w7-r1:1h in 515 s
+2026-12-22 12:12:37 [3/17] scored base-pca-w14-r7:1h in 397 s
+2026-12-22 12:12:37 [4/17] cached base-pca-fixed7:1h
+2026-12-22 12:12:37 [5/17] cached base-pca-fixed14:1h
+2026-12-22 12:12:37 [6/17] cached base-pca-fixed26:1h
+2026-12-22 12:12:37 [7/17] cached base-pca-fixed60:1h
+2026-12-22 12:13:34 [8/17] scored base-pca-w26-r7:1h in 367 s
+2026-12-22 12:18:21 [9/17] scored base-ar-short-fixed26:1h in 344 s
+2026-12-22 12:19:18 [10/17] scored base-ar-day-fixed26:1h in 344 s
+2026-12-22 12:23:54 [11/17] scored base-kf-q1e-2:1h in 333 s
+2026-12-22 12:24:50 [12/17] scored base-kf-q1e-3:1h in 332 s
+2026-12-22 12:33:32 [13/17] scored base-kf-q1e-4:1h in 578 s
+2026-12-22 12:42:50 [14/17] scored base-pca-w7-r1:5min in 1080 s
+2026-12-22 12:43:29 [15/17] scored base-mp-m24:1h in 597 s
+2026-12-22 13:02:55 [16/17] scored base-hst:1h in 1204 s
+2026-12-22 13:03:57 [17/17] scored base-loda:1h in 1228 s
+2026-12-22 13:03:57 finished

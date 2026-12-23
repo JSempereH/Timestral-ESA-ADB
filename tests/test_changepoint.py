@@ -97,3 +97,21 @@ def test_embedding_hook_does_not_change_forecasts():
     b = m.forecast(x, 32)
     assert np.array_equal(a, b)
     assert m.last_embeddings.shape == (3, 1, 194)
+
+
+def test_aggregate_std_is_exactly_zero_on_constant_bins():
+    # E[v^2] - E[v]^2 leaves rounding noise on constant bins of non-float32 values, which a log-spread
+    # detector picks up as a change whatever the injected magnitude
+    t = np.arange(0, 3000.0, 18.0)
+    v = np.full(t.size, 0.123456789 * np.pi)
+    _, mean, std, _ = aggregate(t, v, 300.0)
+    assert np.all(std == 0.0) and np.allclose(mean, v[0])
+    x = np.random.default_rng(0).normal(5.0, 2.0, t.size)
+    b = np.floor(t / 300.0).astype(int)
+    _, _, std, _ = aggregate(t, x, 300.0)
+    assert np.allclose(std, [x[b == k].std() for k in range(b[-1] + 1)])
+
+
+def test_spread_increment_is_clipped_on_both_sides():
+    inc = increments(np.array([-1000.0, 1000.0, -3.0, 3.0]), ("spread",))[:, 0]
+    assert inc[0] == inc[1] and inc[2] == inc[3]

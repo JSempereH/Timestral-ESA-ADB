@@ -4,7 +4,7 @@ This report evaluates the four Timestral variants (Mistral AI, Oct 2026; 5M, 28M
 parameters) on the real telemetry of Mission 2 of the ESA Anomaly Detection Benchmark,
 **at the original sampling of the data**. Everything ran on a laptop with no GPU (Intel i5-8350U,
 4 physical cores, 15 GB RAM). Every number comes from `results/tables.md` (E1/E2), which
-`scripts/make_report.py` regenerates, from `results/full_mission/` (E3) or from `results/change/` (E4).
+`scripts/make_report.py` regenerates, from `results/full_mission/` (E3), or from `results/change/` and `results/patterns/` (E4).
 
 ## Verdict
 
@@ -47,16 +47,23 @@ detector: it does not beat a trivial adaptive limit check.**
      two orders of magnitude, because E2 oversamples anomaly episodes.
    - Timestral's forecasting advantage holds steadily across all 3.5 years.
 
-7. **Subtle, persistent changes (E4, §7): not with the forecast residual; the embedding drift is competitive but not better.**
-   - For a persistent change the forecaster absorbs the new level within days (100 % of a 2 sigma level shift by
-     days 3-7), so the Timestral residual detectors detect 0.1-0.36 of large level and ramp changes on steady hosts at
-     a usable false-alarm rate.
-   - The embedding drift of 5M at 5 min matches the climatology and a model-free CUSUM (0.67 vs 0.71 and 0.74) at a
-     test false-alarm rate of 0.03, and loses to a PCA fitted once on 26 days (0.74-0.79).
-   - Nothing detects small amplitude, period, phase or variance changes, nor the 27 % of hosts that wander
-     around their own reference. Larger models do not help (28M embeddings: 0.50).
-   - Prognostic of ramps is where Timestral helps: crossing-time error of 2-3 h against 19-23 h for a line fit,
-     with n = 15-30 injected ramps and no real run-to-failure data.
+7. **Subtle, persistent changes (E4, §7): competitive on large changes, not better than cheap detectors overall.**
+   - The residual of a rolling forecast fails: the forecaster absorbs the new level within days (100 % of a 2 sigma
+     level shift by days 3-7), so it detects 0.09-0.36 of large level and ramp changes on steady hosts.
+   - Forecasts made 1 or 7 days ahead (hourly bins) avoid the absorption and detect 0.74-0.83 at a test false-alarm rate
+     of 0.02-0.06; the embedding drift of 5M at 5 min detects 0.67 at 0.03. A PCA fitted once detects 0.74-0.79
+     and a model-free CUSUM 0.71-0.78. With 29 steady hosts these differences are small.
+   - Over all changes the fixed PCA is better than every Timestral detector (0.33-0.40 of all scenarios against
+     0.15-0.27). Timestral is weak on amplitude, period, phase and variance changes.
+   - Nothing detects small changes reliably, nor the 27 % of hosts that wander around their own reference. Larger models
+     do not help.
+   - Prognostic of ramps is promising but unproven: on the 10 ramps of 1 sigma where both methods give a prediction, the
+     median crossing-time error is 3 h against 8 h for a line fit. There is no real run-to-failure data.
+   - **For drifts that take weeks, a Mann-Kendall trend test on daily medians is the best detector** (0.30 of the ramps within 60 days,
+     against 0.15 for the fixed PCA, §7.12), and still misses most of them because many channels wander by themselves.
+     The same test on the daily noise finds 0.65 of the slowly growing deviations (optimistic, §7.12). An ATHMoS-like monitor finds 0.03 of the ramps.
+   - **Refitting often on the latest data teaches the drift to the model;** leaving out the latest 30-60 days avoids it (§7.12).
+   - **The operator can be told "the most similar past case is...", not "this has already happened"** (§7.13). §7.15 gives the proposal for production.
 
 The forecasting gain does not carry over to detection because Mission 2 anomalies are large
 departures from recent behaviour, and any reasonable band catches them. Predicting the fine
@@ -408,6 +415,15 @@ sharply from recent behaviour. Predictive maintenance asks for the opposite: a s
 State of the art, sources and a wider comparison (PCA, matrix profile, PySAD, Chronos-Bolt, per-channel
 attribution) are in `docs/SOTA_PM.md`. Every number below comes from `results/change/tables.md` unless stated.
 
+**Correction (2026-12-22).** Two bugs in the change scoring were fixed and every affected detector was rescored; the
+forecasts, the embedding detectors, the PCA detectors and E1-E3 are not affected.
+- The within-bin standard deviation carried floating-point rounding noise on constant bins, but only after an injection.
+  `ref-5min` reacted to that noise: its detection of amplitude, period and phase changes was 0.60 at every magnitude and is
+  now 0-0.05.
+- The spread term of the CUSUM clipped large positive scores but not large negative ones, so single downward outliers
+  raised alarms. Fixing it lowers the false alarms of the lagged forecasts (28M-1h-lag at 1 day: 0.186 to 0.029; 5M-1h-lag at
+  7 days: 0.443 to 0.021), which the earlier version of this report had dismissed for that reason.
+
 ### 7.1 Design
 - **Hosts.** 66 channel windows of Mission 2: 40 synthetic (nominal windows of 27 distinct channels, 20 periodic and
   20 not; 20 for calibration, 20 for test) and 26 channels of the two real slow anomalies id_633 and id_635.
@@ -435,7 +451,7 @@ attribution) are in `docs/SOTA_PM.md`. Every number below comes from `results/ch
 Checked in `scripts/e4_sanity_injection_calibration.py` and `scripts/e4_sanity_baselines.py`:
 - **The injection is exact.** At day 7 the median level shift equals the requested magnitude (0.25 / 0.5 / 1 / 2 sigma)
   and no scenario falls below half of it. Ramps reach 1.6 / 3.2 / 6.5 / 13 sigma.
-- **Muted channels are few** (1-9 of 66 per detector).
+- **Muted channels are few** (0-8 of 66 per detector).
 - **On steady hosts it is sensitive.** The 29 steady synthetic hosts (nominal wander <= 1 sigma) are detected
   at 0.7-0.8 by simple detectors for large level and ramp changes.
 - **The 11 wandering hosts are almost undetectable by any detector** (<= 0.09): sawtooth trends, quantised steps and
@@ -448,41 +464,55 @@ Detection within 7 days of the **largest level and ramp changes (2 sigma) on the
 
 | Detector | Large, steady | Mean (all) | FA calib | **FA test** | CPU s / channel-day |
 |---|---|---|---|---|---|
-| PCA on 24 h windows, fixed bank 7 d (not Timestral) | 0.79 | 0.38 | 0.014 | **0.079** | ~0 |
-| PCA, fixed bank 26 d (not Timestral) | 0.74 | 0.33 | 0.029 | **0.043** | ~0 |
-| Climatology residual, 1 h | 0.71 | 0.16 | 0.029 | **0.007** | 0.01 |
+| **Timestral 28M, 1 h, forecast 1 day ahead** | 0.83 | 0.19 | 0.029 | **0.029** | n/m |
+| Timestral 28M, 1 h, forecast 7 days ahead | 0.81 | 0.23 | 0.029 | 0.050 | n/m |
+| Timestral 5M, 1 h, forecast 1 day ahead | 0.81 | 0.17 | 0.029 | 0.064 | 0.31 |
+| PCA on 24 h windows, fixed bank 7 d (not Timestral) | 0.79 | 0.38 | 0.014 | 0.079 | ~0 |
+| Classical CUSUM, 1 h (`ref-1h`) | 0.78 | 0.23 | 0.029 | 0.064 | ~0 |
+| **PCA, fixed bank 26 d (not Timestral)** | 0.74 | 0.33 | 0.029 | **0.043** | ~0 |
+| **Timestral 5M, 1 h, forecast 7 days ahead** | 0.74 | 0.18 | 0.021 | **0.021** | 0.31 |
+| Climatology residual, 1 h | 0.72 | 0.16 | 0.029 | **0.014** | 0.01 |
+| Classical CUSUM, 1 min (`ref-1min`) | 0.71 | 0.32 | 0.029 | 0.057 | ~0 |
 | **Timestral 5M, 5 min, embeddings** | 0.67 | 0.19 | 0.029 | **0.029** | 1.33 |
-| **Timestral 5M, 5 min, context 512, embeddings** | 0.66 | 0.17 | 0.029 | **0.021** | 0.62 |
+| Timestral 5M, 5 min, context 512, embeddings | 0.66 | 0.17 | 0.029 | 0.021 | 0.62 |
 | Timestral 5M, native, embeddings | 0.62 | 0.16 | 0.021 | 0.057 | 1.26 |
 | Timestral 5M, 1 h, embeddings | 0.59 | 0.12 | 0.014 | 0.007 | 0.91 |
 | Timestral 28M, 5 min, embeddings | 0.50 | 0.15 | 0.029 | 0.007 | 4.87 |
-| Chronos-Bolt-small, 1 h, residual (not Timestral) | 0.43 | 0.10 | 0.029 | 0.036 | n/m |
-| Timestral 28M, 1 h, residuals | 0.36 | 0.10 | 0.021 | 0.079 | 2.95 |
-| Timestral 5M, 5 min, residuals | 0.17 | 0.02 | 0.029 | 0.186 | 1.33 |
-| Timestral 5M, 1 h, residuals | 0.22 | 0.03 | 0.029 | 0.043 | 0.91 |
-| Classical CUSUM, 1 h (`ref-1h`) | 0.74 | 0.22 | 0.029 | **0.271** | ~0 |
+| Chronos-Bolt-small, 1 h, residual (not Timestral) | 0.43 | 0.10 | 0.029 | 0.064 | n/m |
+| Timestral 28M, 1 h, residuals | 0.36 | 0.10 | 0.029 | 0.086 | 2.95 |
+| Timestral 5M, 1 h, residuals | 0.26 | 0.05 | 0.021 | 0.071 | 0.91 |
+| Timestral 5M, 5 min, residuals | 0.17 | 0.02 | 0.029 | 0.179 | 1.33 |
 
-(n/m: not measured on a comparable machine.) The PCA and Chronos-Bolt rows come from `docs/SOTA_PM.md` and
-`results/change/baselines/`. **The test false-alarm rate matters as much as the detection**: `ref-1h`, the 1-min and
-5-min residual detectors and the lagged ones detect well on paper but raise 0.18 to 3.0 false alarms per
-channel-day on the test hosts against a target of 0.033, because nominal regime changes fall in the test week.
+(n/m: not measured on a comparable machine. `Mean (all)` averages the 20 kind-magnitude cells with equal weight; per
+scenario the values are slightly higher.) The PCA and Chronos-Bolt rows come from `results/change/baselines/`. **The test
+false-alarm rate matters as much as the detection**: the 5-min, 1-min and native residual detectors of the models raise
+0.18 to 0.64 false alarms per channel-day on the test hosts, and the 1-min climatology 0.99, against a target of 0.033.
+
+Paired bootstrap over hosts (95 % CI at the fitted operating points; the calibration uncertainty is not included),
+difference against the PCA with a 26-day bank:
+
+| Detector | Large, steady | All 620 scenarios |
+|---|---|---|
+| 28M-1h, 1 day ahead | +0.02 to +0.16 | -0.20 to -0.05 |
+| 5M-1h, 7 days ahead | -0.09 to +0.10 | -0.21 to -0.05 |
+| 5M-5min, embeddings | -0.21 to +0.05 | -0.21 to -0.05 |
+| `ref-1min` | -0.12 to +0.05 | -0.11 to +0.08 |
 
 What the results say:
 1. **No detector of the main run reaches 80 % detection within 7 days at any magnitude of any change type at FA
    1/30 d**: the minimum-detectable-magnitude table is empty.
-2. **Level and ramp are detectable; amplitude, period, phase and variance are not** (<= 0.45 for the best detector, a PCA,
-   at the largest magnitude; <= 0.24 for the Timestral embedding detector).
-3. **Timestral's best variant is the embedding drift, not the residual.** At a false-alarm rate close to the target
-   it matches the climatology and the model-free CUSUM on large changes (0.67 vs 0.71 and 0.74), and loses to PCA
-   (0.74-0.79). Residual detectors fail:
-   - a persistent change is absorbed by the forecaster. In the 40 hosts with a +2 sigma level change, the
-     forecast median follows the new level by days 3-7 (median per host 100 % for Timestral 5M, 28M and 5M with
-     context 512, 106 % for Chronos-Bolt). The residual only sees the change during that adaptation;
-   - the lagged forecast removes absorption but then ties with the climatology (5M-1h-lag at 7 days: level 0.24,
-     ramp 0.48, against 0.22 and 0.48), and its test false-alarm rate is high (0.44 for 5M-1h-lag at 7 days, 1.9 for 28M-5min-lag).
-4. **Size does not help.** 28M embeddings (0.50) do not beat 5M (0.67), at 3.7x the CPU.
-   123M (0.31, test FA 0.021) and 209M (0.47, test FA 0.014) are no better: 5M 0.67, 28M 0.50, 123M 0.31, 209M 0.47.
-   No larger model beats 5M, and the ordering is not monotonic in size (§7.9).
+2. **Level and ramp are detectable; amplitude, period, phase and variance much less.** At the largest magnitude on steady
+   hosts the PCA reaches 0.37-0.45 and `ref-1min` 0.35 (shape) and 0.66 (variance); the Timestral embeddings reach 0.17
+   and 0.24, and the lagged forecasts 0.06-0.11 and 0.03-0.38.
+3. **Timestral is competitive on large level and ramp changes, in two variants**: the forecast made 1 or 7 days ahead, and
+   the embedding drift. The best lagged forecast is slightly above the 26-day PCA there and level with the 7-day PCA (0.79), at
+   a lower false-alarm rate than the latter. Over all changes, every Timestral detector is worse than the PCA.
+   - Residuals of a rolling forecast fail because the forecaster absorbs the change. In the 40 hosts with a +2 sigma level
+     change, the forecast median follows the new level by days 3-7 (median per host 100 % for Timestral 5M, 28M and 5M
+     with context 512, 106 % for Chronos-Bolt). The residual only sees the change during that adaptation.
+   - The lagged forecasts are slow on the real anomalies, where the embeddings are clearly better (§7.5).
+4. **Size does not help.** 28M lagged forecasts (0.81-0.83) are level with 5M (0.74-0.81), and 28M embeddings (0.50) are below 5M
+   (0.67). 123M (0.31) and 209M (0.47) embeddings are below 5M too (§7.9).
 5. **Resolution.** For embeddings, 5 min (0.67) is better than native (0.62), 1 h (0.59) and 1 min (0.59).
    Context 512 halves the cost for the same detection (0.66 at 0.62 CPU s per channel-day).
 
@@ -490,17 +520,18 @@ What the results say:
 Time to cross the reference limit predicted from the lagged forecasts of Timestral, against a Theil-Sen line over
 the last 3 days. Median absolute error of the crossing time (h):
 
-| Ramp magnitude (sigma) | n | 5M-1h-lag | 28M-1h-lag | Theil-Sen 3 d |
-|---|---|---|---|---|
-| 0.25 | 15 | 15.0 | 9.5 | 15.6 |
-| 0.5 | 27 | 7.0 | 7.5 | 12.7 |
-| 1 | 29 | 3.0 | 2.5 | 22.7 |
-| 2 | 30 | 1.75 | 8.5 | 18.8 |
+| Ramp magnitude (sigma) | Ramps that cross | n compared | 5M-1h-lag | Theil-Sen 3 d | n compared | 28M-1h-lag | Theil-Sen 3 d |
+|---|---|---|---|---|---|---|---|
+| 0.25 | 15 | 6 | 15.0 | 20.2 | 8 | 9.5 | 14.1 |
+| 0.5 | 27 | 10 | 7.0 | 8.9 | 10 | 7.5 | 8.9 |
+| 1 | 29 | 10 | 3.0 | 8.4 | 10 | 2.5 | 8.4 |
+| 2 | 30 | 2 | 1.8 | 14.1 | 3 | 8.5 | 14.6 |
 
-The Timestral forecasts cross the limit with an error of 2-3 h for ramps of 1-2 sigma against 19-23 h for the
-straight-line fit, but the α-λ accuracy is low for both (0-0.14 for Timestral, 0-0.24 for Theil-Sen) and each row has
-n = 15-30 injected linear ramps. **There is no run-to-failure data in ESA-ADB, so remaining useful life is not
-validated**: this measures how well a forecast continues an injected ramp.
+Each comparison uses only the ramps where both methods predict a crossing. **The model gives a crossing time for only 2-10 of the
+15-30 ramps per magnitude** (Theil-Sen for 6-25), so an earlier version of this table, which compared different sets of
+ramps, overstated the advantage. The clearest case is 1 sigma: about 3 h against 8 h, with 5M better in 8 of 10 ramps. The
+α-λ accuracy is low for both (0-0.14 for Timestral, 0-0.24 for Theil-Sen). **There is no run-to-failure data in ESA-ADB, so
+remaining useful life is not validated**: this measures how well a forecast continues an injected ramp.
 
 ### 7.5 Real slow anomalies (id_633: 10 channels, id_635: 16)
 Delay from the labelled start at FA 1/30 d (channels detected / within 24 h):
@@ -510,13 +541,17 @@ Delay from the labelled start at FA 1/30 d (channels detected / within 24 h):
 | Timestral 5M, native, embeddings | 4 / 3 | 16 / 16 (median 9 h) |
 | Timestral 5M, 1 min, embeddings | 4 / 1 | 16 / 16 (median 11 h) |
 | Timestral 5M, 5 min, embeddings | 3 / 2 | 14 / 14 (median 16 h) |
-| Climatology 1 h | 7 / 5 | 13 / 0 (median 60 h) |
-| Classical CUSUM, 1 h | 5 / 3 | 14 / 14 (median 1.9 h) |
-| Timestral 5M, 1 h, residuals | 5 / 5 | 16 / 0 (median 26 h) |
+| Climatology 1 h | 4 / 1 | 13 / 0 (median 60 h) |
+| Classical CUSUM, 1 h | 4 / 0 | 14 / 14 (median 1.9 h) |
+| Timestral 5M, 1 h, residuals | 3 / 3 | 16 / 0 (median 26 h) |
+| Timestral 5M, 1 h, forecast 1 day ahead | 2 / 2 | 12 / 1 (median 56 h) |
+| Timestral 5M, 1 h, forecast 7 days ahead | 3 / 1 | 0 / 0 |
+| Timestral 28M, 1 h, forecast 1 day ahead | 2 / 2 | 15 / 2 (median 51 h) |
 
 Two cases only. The first alarm of id_635 appears at 25.5 h for several residual detectors of different size and
 resolution, which points to a common event in the data and not to the model. The classical CUSUM is the fastest on
-id_635, and Timestral's embeddings detect all 16 channels. The cases do not separate Timestral from the baselines.
+id_635, and Timestral's embeddings detect 14-16 of the 16 channels within a day. The lagged forecasts, the best variant on injected
+changes, are slow or blind here. The cases do not separate Timestral from the baselines.
 
 ### 7.6 Cost
 Measured on the laptop (i5-8350U, 4 cores), whole run of 66 hosts (7 112 channel-days):
@@ -534,10 +569,13 @@ Measured on the laptop (i5-8350U, 4 cores), whole run of 66 hosts (7 112 channel
 A second machine ran the last 28M lag configurations and the 123M/209M runs, with the CPU shared with other jobs; those
 timings are not comparable and the cost table uses the laptop rows.
 
-### 7.7 Design for production (what the evidence supports)
+### 7.7 If Timestral is used for persistent changes
+This is the best Timestral setup, not the overall recommendation: that is §7.15 (trend tests and a fixed PCA, without Timestral).
+
 - **Detector:** per-channel CUSUM on the **embedding drift of Timestral 5M at 5 min, context 512**, calibrated per
-  channel on its own nominal past (0.66 detection at FA test 0.021 for 0.62 CPU s per channel-day). Do not use the
-  residual of a rolling forecast for persistent changes.
+  channel on its own nominal past (0.66 detection at FA test 0.021 for 0.62 CPU s per channel-day). The lagged 1-h forecast
+  detects more injected level and ramp changes (0.74-0.83) but was slow on the two real cases. Do not use the residual of a
+  rolling forecast for persistent changes.
 - **Cadence:** one forecast origin per 48 five-minute bins (4 h, 6 per day). 1-h bins (origin every 6 h) are cheaper
   but detect less (0.59).
 - **Context:** 512 five-minute bins (~43 h) for the same detection at half the cost; 2048 is not needed.
@@ -548,7 +586,7 @@ timings are not comparable and the cost table uses the laptop rows.
 - **Wandering channels** (sawtooth, quantised, counters) need their own treatment: none of the detectors tested
   handles them.
 - **Not Timestral-specific advice:** a PCA fitted once on 26 days of nominal data detects as much at a lower cost,
-  and the only advantage found for Timestral is the prognostic of ramps and the forecasting skill of §4.
+  and more over all change types. For drifts over weeks, add a trend test on daily medians (§7.12). The advantage found for Timestral is the forecasting skill of §4.
 
 ### 7.8 Limitations
 - 20 test hosts: the false-alarm rate is resolved to one alarm (1/140 channel-days), and the detection rates have
@@ -557,6 +595,9 @@ timings are not comparable and the cost table uses the laptop rows.
 - Most hosts are sample-and-hold, which favours detectors that track the level and penalises the ones that need
   smooth variance.
 - 11 of 40 synthetic hosts are not detectable by any detector tested.
+- The `period` scenario adds a second oscillation more than it changes the host's own one: after a 10 % change, 19 of the 20
+  periodic hosts keep at least 70 % of the nominal cycle, because the real cycle is weak and drifts in phase
+  (`scripts/e4_sanity_period.py`). It is the same for every detector, but period detection should be read that way.
 - The multichannel PCA with per-channel attribution (`results/change/mv/`) did not work as a detector because the
   nominal score drifts; as a diagnostic it ranks the injected channel first in 25 % of the scenarios (chance 2 %).
   See `docs/SOTA_PM.md` §6.
@@ -566,8 +607,8 @@ Same protocol as the rest of §7.3: large level and ramp changes (2 sigma) on th
 
 | Model | Embeddings | FA test | Residuals | FA test | CPU s / channel-day (shared machine) |
 |---|---|---|---|---|---|
-| 5M | 0.67 | 0.029 | 0.17 | 0.186 | 1.3 (laptop) |
-| 28M | 0.50 | 0.007 | 0.10 | 0.186 | 4.9 (laptop) |
+| 5M | 0.67 | 0.029 | 0.17 | 0.179 | 1.3 (laptop) |
+| 28M | 0.50 | 0.007 | 0.10 | 0.179 | 4.9 (laptop) |
 | 123M | 0.31 | 0.021 | 0.09 | 0.193 | 5.9 |
 | 209M | 0.47 | 0.014 | 0.09 | 0.186 | 9.2 |
 
@@ -579,6 +620,218 @@ Same protocol as the rest of §7.3: large level and ramp changes (2 sigma) on th
 - Reproducibility note: the first 209M run produced NaN forecasts because the local weights file did not match the published
   sha256; after re-downloading it (hash verified) the model works. One 209M forecast file also failed its zip CRC when scoring and was
   regenerated. Check the weights against the Hugging Face revision pinned in `tsbench.models`, and read every forecast file fully before scoring.
+
+### 7.10 Dynamic mode decomposition (DMD) across time windows
+Dynamic mode decomposition fits the delay-embedded series as a sum of modes, each with a frequency and a decay rate. Exact DMD is
+biased by noise, so `src/tsbench/dmd.py` uses a total least-squares start, optimized DMD with no growing modes (the variant that
+works in arXiv 2404.12396) and bagging, all from PyDMD's BOP-DMD. Script: `scripts/bench_change_dmd.py`; all 156 configurations are in
+`results/change/dmd/tables.md`. The configuration of each family is chosen on the calibration hosts. FA target 1/30 d; columns as in
+§7.3, `shape` is amplitude, period and phase.
+
+| Detector | Large | Shape | Variance | Mean (all) | Mean (test hosts) | FA test |
+|---|---|---|---|---|---|---|
+| DMD fitted once, 1 h (48 h delays, 26 d training, 24 h ahead) | 0.81 | 0.26 | 0.28 | 0.26 | 0.25 | 0.036 |
+| DMD fitted once, 5 min (1 h delays, 60 d training, 5 min ahead) | 0.66 | 0.39 | 0.79 | 0.34 | 0.35 | 0.071 |
+| DMD refitted daily, 1 h (last 14 d, 24 h ahead) | 0.72 | 0.19 | 0.24 | 0.23 | 0.23 | 0.043 |
+| DMD of the 47 channels, 1 h | 0.47 | 0.09 | 0.10 | 0.14 | 0.11 | 0.029 |
+| Amplitude and frequency of the main oscillation | 0.57 | 0.13 | 0.03 | 0.15 | 0.13 | 0.036 |
+| PCA, fixed bank 26 d, 1 h | 0.74 | 0.37 | 0.38 | 0.33 | 0.37 | 0.043 |
+| PCA, fixed bank 7 d, 1 h | 0.79 | 0.41 | 0.45 | 0.38 | 0.44 | 0.079 |
+
+- **DMD does not beat the fixed PCA.** At 1 h it is clearly below PCA 26 d on the test hosts (-0.11, 95 % CI -0.19 to -0.02); at 5 min no
+  difference is shown (-0.05, CI -0.15 to +0.06). The 5 min version does beat the short AR (+0.12, CI +0.03 to +0.20).
+- **The window matters less than its noise.** Averaged over the configurations fitted once, forecasts a day or more ahead and the free run detect
+  0.77-0.84 of the large changes, against 0.65-0.73 for one step or 1 h ahead. 26 training days are slightly better than 7 or 60.
+- **An earlier hint was not confirmed.** With a first implementation in numpy the 5 min free run (24 h delays, 26 d training) looked level with
+  PCA; with PyDMD it scores 0.24 and is 0.11 below (CI -0.25 to 0.00). Over the 156 configurations both implementations agree on average (+0.006), but
+  a single one moves by 0.05 (standard deviation): choosing the best window out of so many is mostly luck.
+- **Noise correction helps at 1 h only.** Same windows, robust against exact DMD: mean 0.23 against 0.20 at 1 h, 0.24 against 0.24 at 5 min
+  (no significance test).
+- **Multichannel DMD and mode tracking do not work here.** The 47 channels share at most 20 modes, which describe a change in one channel
+  poorly; and the oscillations are weak and unstable, so their amplitude and frequency vary a lot in nominal data.
+- **Real cases:** DMD flags at most 8 of 10 `id_633` channels and 2 of 16 `id_635` channels within a day, depending on the window.
+
+### 7.11 Which detector gives the operator the most context?
+Every change caught at 1 false alarm / 30 d (1 411 alarms, 40 synthetic hosts) was replayed with data up to the alarm only. Script:
+`scripts/explain_change.py`; full tables: `results/change/explain/tables.md`. "Own" is what the detector says by itself (the CUSUM branch
+that fired, or the signed deviations from the PCA bank); "card" is a context card that works with any detector: level, short-term noise,
+cycle amplitude and cycle timing of the last 24 h against the nominal days. Both must name the change as up, down or shape.
+
+| Detector (1 h) | Caught | Own, all | Own, level and ramp | Card, all | Card, level and ramp | Onset dated within 24 h |
+|---|---|---|---|---|---|---|
+| PCA, fixed bank 26 d | 214 | **0.82** | **0.81** | 0.85 | 0.97 | 0.56 |
+| PCA, fixed bank 7 d | 246 | 0.72 | 0.69 | 0.80 | 0.97 | 0.50 |
+| Local-level Kalman (q/r 1e-2) | 95 | 0.74 | 0.57 | 0.87 | 0.93 | 0.57 |
+| Plain CUSUM (`ref-1h`) | 164 | 0.34 | 0.13 | 0.87 | 0.99 | 0.72 |
+| DMD (48 h delays, 7 d, 6 h ahead) | 150 | 0.25 | 0.02 | 0.85 | 0.99 | 0.93 |
+| Short AR | 119 | 0.21 | 0.18 | 0.94 | 1.00 | 0.73 |
+| Climatology | 120 | 0.16 | 0.11 | 0.95 | 1.00 | 0.79 |
+| Timestral 28M residual | 60 | 0.42 | 0.00 | 0.78 | 0.86 | 0.62 |
+| Timestral 5M embeddings | 89 | none | none | 0.97 | 0.98 | 0.44 |
+
+- **The fixed PCA explains itself best**, and it also detects the most. It shows expected against observed values hour by hour.
+- **The residual detectors are not opaque, but their alarm is misleading:** the branch on squared residuals usually fires first, so a drift
+  is announced as "more spread". The sign has to be read from the residuals or from the card.
+- **The card gives the direction of a drift for any detector** (0.97 with PCA 26 d on level changes and ramps). The detector can therefore be
+  chosen by its detection, and the context added afterwards.
+- **The card does not identify cycle changes:** at most 24 % of the amplitude, period and phase alarms get the right kind, and half of them
+  are called a level change. Variance changes are named correctly in 27 % (x1.25) to 83 % (x2) of the cases.
+- **"Since when" is approximate:** half of the PCA 26 d alarms date the onset within a day.
+- Embeddings, matrix profile, half-space trees and LODA only give a score.
+- Limits: only true detections were examined, not false alarms; the detectors catch different changes, so small differences between
+  rows mean little; the rules are simple and were not tuned; no operator has evaluated the usefulness.
+
+### 7.12 Drifts that take weeks
+The tests above watch 7 days. Here ramps of 0.02, 0.05 and 0.1 sigma/day, in both directions, are watched for 60 days: 141 windows of real
+telemetry (up to 3 for each of the 47 channels), 846 ramps, 1-h means. Channels are split into calibration (24) and test (23). A ramp counts as
+detected only if its null twin (same data, no ramp) never alarms in the 60 days. Script: `scripts/bench_change_slow.py`; tables:
+`results/change/slow/tables.md`. Target 1 false alarm / 100 d per channel:
+
+| Detector | Test channels | All | 0.02 | 0.05 | 0.1 sigma/day | Median day at 0.05 | FA / 30 d, test | Muted channels |
+|---|---|---|---|---|---|---|---|---|
+| **Mann-Kendall trend on 28 daily medians** | **0.28** | **0.30** | 0.24 | 0.32 | 0.35 | 23 | 0.11 | 0 |
+| Fixed hourly profile, 26 d | 0.17 | 0.25 | 0.12 | 0.29 | 0.33 | 37 | 0.16 | 0.03 |
+| AR with daily lags, fixed, 26 d | 0.17 | 0.22 | 0.10 | 0.26 | 0.32 | 37 | 0.29 | 0.03 |
+| DMD free run, 1 h, 26 d | 0.14 | 0.21 | 0.10 | 0.25 | 0.29 | 35 | 0.18 | 0.03 |
+| CUSUM, 7-day reference lagged 28 d | 0.12 | 0.20 | 0.10 | 0.22 | 0.28 | 28 | 0.21 | 0.08 |
+| PCA, fixed bank 26 d | 0.06 | 0.15 | 0.07 | 0.16 | 0.21 | 36 | 0.28 | 0.25 |
+| Plain CUSUM, 7-day rolling reference | 0.02 | 0.07 | 0.03 | 0.05 | 0.12 | 42 | 0.28 | 0.01 |
+| PCA refitted weekly | 0.01 | 0.03 | 0.01 | 0.02 | 0.05 | 43 | 0.41 | 0.26 |
+
+- **A plain trend test is the best detector of slow drifts:** +0.22 over the fixed PCA on the test channels (95 % CI +0.10 to +0.36).
+  It also beats the other detectors, narrowly in the case of the fixed profile (CI of the difference just excludes 0). At the looser target of
+  1 / 30 d it still leads, but its advantage over the fixed profile, the AR models and the free-run DMD is not significant.
+- **The fixed PCA, the best detector over 7 days, is poor here.** It leaves 25 % of the channels without a usable threshold, and its score
+  grows with the square of the deviation, which probably hides small shifts.
+- **References that follow the signal absorb the drift:** the weekly PCA and the plain CUSUM detect 0.03-0.07.
+- **The limit is the telemetry itself.** In 54 % of the windows the channel had already moved more than 3 sigma before the ramp. On the
+  other 65 windows the trend test detects 0.62 (0.69 on test channels); this split was made after seeing the results.
+- The trend test hardly speeds up with the slope (day 23-24 in all three cases), since it uses ranks and a 28-day window. It should complement a
+  detector of faster changes, not replace it. A natural seasonal trend also triggers it: 26 % of the nominal windows alarm in 60 days.
+- Not tested: Timestral. Its best variant forecasts 7 days ahead, so a ramp of 0.02 sigma/day leaves at most about 0.14 sigma of residual.
+
+#### Reference from the other channels
+Each channel is predicted from the other 46 at the same hour (fitted once on the same 26 days) and the difference is watched, so that a shared
+movement cancels. `Top 5` is the median of the five most correlated channels; `auto` keeps, per channel, whichever of the raw series, a ridge
+regression on all channels and `top 5` moves least in the nominal calibration days. `Auto` with the trend test was the comparison chosen beforehand.
+Target 1 / 100 d:
+
+| Detector | Test channels | All | 0.02 | 0.05 | 0.1 sigma/day | Median day at 0.05 | FA / 30 d, test | Nominal windows that alarm |
+|---|---|---|---|---|---|---|---|---|
+| Trend test, raw series (above) | 0.28 | 0.30 | 0.24 | 0.32 | 0.35 | 23 | 0.11 | 0.26 |
+| Auto + trend test | 0.33 | 0.38 | 0.35 | 0.39 | 0.41 | 15 | 0.28 | 0.33 |
+| Top 5 + trend test | 0.36 | 0.36 | 0.33 | 0.36 | 0.39 | 20 | 0.27 | 0.37 |
+| Top 5 + fixed profile | 0.30 | 0.39 | 0.33 | 0.40 | 0.43 | 16 | 0.08 | 0.11 |
+| Top 5 without near-copies + trend test | 0.22 | 0.23 | 0.19 | 0.25 | 0.26 | 29 | 0.13 | 0.26 |
+| Top 5 without near-copies + fixed profile | 0.21 | 0.26 | 0.17 | 0.28 | 0.34 | 29 | 0.07 | 0.11 |
+
+- **The planned comparison is not conclusive:** `auto` with the trend test gains 0.05 on the test channels (95 % CI -0.05 to +0.14), with more
+  false alarms.
+- **The apparent gain comes from near-copies of the channel.** In 55 % of the windows the best peer has |r| > 0.99, and the ramp is injected only in
+  the watched channel. Leaving out peers with |r| > 0.95, the gain disappears: against the raw trend test, -0.07 (CI -0.17 to +0.02) with the fixed
+  profile and -0.06 (CI -0.12 to -0.02) with the trend test.
+- **So this reference finds a faulty sensor among redundant ones, not physical degradation**, which would probably move the near-copies as well.
+- The difference moves less than the raw channel in 76 % of the windows (median ratio 0.50), but 42 % of the windows still move more than 3 sigma
+  with the best option: a good part of the wander is not shared.
+- It assumes that only one channel degrades. A fault that also moves its peers would partly cancel, so both the raw and the peer view should be kept.
+
+#### ATHMoS-like monitor and trends of other daily descriptors
+Same 141 windows, with a second kind of slow change: the deviations from the mean grow 1, 2 or 4 % per day (cycle and noise get larger).
+`src/tsbench/athmos.py` follows the published descriptions of DLR's ATHMoS; it is our version, not their system. Script:
+`scripts/bench_change_athmos.py`; tables: `results/change/athmos/tables.md`. The 113 windows with a year of history, target 1 / 100 d:
+
+| Detector | Level ramps, test | Growing deviations, test | FA / 30 d, test |
+|---|---|---|---|
+| Trend of daily medians (hourly data, as above) | **0.30** | 0.13 | 0.10 |
+| Trend of the daily minute-scale noise | 0.00 | **0.65** | 0.18 |
+| Trend of the daily amplitude | 0.07 | 0.46 | 0.37 |
+| Any of level, noise and amplitude | 0.29 | 0.39 | 0.19 |
+| Fixed hourly profile, 26 d | 0.17 | 0.15 | 0.13 |
+| PCA, fixed bank 26 d | 0.06 | 0.08 | 0.01 |
+| ATHMoS-like, yearly model refitted weekly | 0.03 | 0.18 | 0.13 |
+| ATHMoS-like, 30-day model refitted daily | 0.00 | 0.04 | 0.31 |
+
+- **The ATHMoS-like monitor is not recommended for slow drifts:** 0.27 below the trend test on level ramps (95 % CI 0.14 to 0.43). It was designed
+  to find new behaviour, not changes of weeks.
+- **The noise trend covers what the level trend cannot see.** Its 0.65 is optimistic: the injected change makes exactly the watched quantity grow.
+- The 30-day model detects fewer growing deviations than the yearly one, which fits the idea that it learns the degradation. The level ramps cannot tell,
+  because both models miss them.
+
+#### History, model age, refitting and windows
+122 windows with 270 days of earlier data. Script: `scripts/bench_change_deploy.py`; tables: `results/change/deploy/tables.md`. Test channels, target
+1 / 30 d (profile fitted once on 26 days: 0.14 detected, 0.67 FA / 30 d):
+
+| Choice | Detected | FA / 30 d |
+|---|---|---|
+| Profile fitted on 7 / 60 / 120 / 180 days | 0.14 / 0.15 / 0.17 / 0.17 | 1.14 / 0.45 / 0.35 / 0.37 |
+| Profile already 30 / 90 / 180 days old | 0.15 / 0.17 / 0.20 | 0.62 / 0.45 / 0.64 |
+| Refitted weekly on the latest 26 days | **0.05** | 0.53 |
+| Refitted weekly, latest 30 / 60 days left out | 0.15 / 0.15 | 0.50 / 0.20 |
+| Refitted every 28 days, no gap / 30 / 60 days left out | 0.12 / 0.13 / 0.18 | 0.34 / 0.25 / 0.80 |
+| Trend window of 14 / 21 / 28 / 42 / 56 days | 0.23 / 0.27 / 0.26 / 0.20 / 0.16 | 0.26 / 0.27 / 0.27 / 0.39 / 0.56 |
+| Trend 28 d, threshold set on 14 / 30 / 60 silent days | 0.26 / 0.26 / 0.26 | 0.52 / 0.60 / 0.27 |
+
+- **Refitting often on the latest data loses the drift** (-0.09, 95 % CI -0.17 to -0.02). Leaving out the latest 30-60 days avoids the loss. Measured on
+  the profile only; the weekly PCA above fails in the same way, but a PCA with a gap was not tested.
+- No loss was seen with a profile 180 days old. Most other differences are within the error, so these are guidelines, not optimal values.
+
+**Consequence for the design:** a fixed PCA for changes over days, and for drifts over weeks a trend test on daily medians. The difference from
+redundant channels is only worth adding as a separate check of sensor faults. The combination itself was not evaluated.
+
+### 7.13 Can the operator be told "this has already happened"?
+Every event is compared only with earlier ones, on all 47 channels. Choices were made on 2000-2001; results are for 2002-2003. `src/tsbench/patterns.py`
+implements the matchers of the DLR paper "Generic Approach for Pattern Detection in Time Series Data" (2021): DTW, APCA, Haar, GMM and HMM. Script: `scripts/bench_patterns.py`; tables:
+`results/patterns/tables.md`. "Operator's case" uses 288 events that raised a Timestral-5M alarm (279 with an earlier alarm of the same class),
+with no labelled limits or channels. Past alarms are assumed reviewed.
+
+| Method | Labelled events: top-1 / per class | Operator's case: top-1 / per class | Operator's case: top-3 |
+|---|---|---|---|
+| Most common class so far | 0.67 / 0.05 | 0.69 / 0.07 | |
+| **Which channels move, and how much** | 0.77 / 0.32 | 0.78 / 0.47 | 0.88 |
+| DTW | 0.80 / 0.35 | 0.79 / 0.51 | 0.89 |
+| DTW + APCA | 0.78 / 0.35 | 0.81 / 0.52 | 0.89 |
+| DTW + APCA + GMM (paper) | 0.76 / 0.30 | not run (cost) | |
+| Timestral-5M embedding | 0.78 / 0.42 | not run | |
+
+- **The answer is no: only "the most similar case is...".** No similarity threshold gave 90 % correct claims on the alarms of 2000-2001, so no
+  method would ever claim a repetition. On labelled events the paper's ensemble does claim, in 7 % of the cases, and is right in 86 %.
+- **Shape matching does not beat a plain comparison of which channels move:** DTW + APCA gains 0.04 in top-1 (95 % CI -0.01 to +0.09) and 0.05 per class
+  (CI -0.14 to +0.24). The cards therefore use the plain comparison, which is much cheaper.
+- **Useful as a hint:** the right class is among the three most similar alarms in 0.88 of the cases. One class makes up most events, so the per-class
+  figure is the honest one.
+- **Do not silence alarms because they resemble nominal ones.** Silencing every alarm whose best match is a nominal event would remove 35 % of them, but
+  would hide completely 6 of the 15 anomalies that raise an alarm in 2000-2003 (9 of 15 with DTW).
+- **Slow drifts:** the earlier drift planted in the same channel is found first in 27-49 % of the cases (DTW, APCA, Euclidean and Haar; chance 7 %), but the
+  score hardly tells whether there was one (AUROC 0.56-0.69).
+- Limits: only 2 anomalies raise an alarm in the test years, so this measures rare nominal events, not faults.
+
+### 7.14 What else helps to find the cause
+- **Unusual telecommands just before.** A command is unusual if it ran at that time of day on at most one of the previous 28 days
+  (`src/tsbench/commands.py`). In the 5 minutes before the alarm there is one in 36 % of the rare nominal events, against 8 % in quiet moments at the
+  same time of day; in anomalies 7 % against 7 % (only 15), in unlabelled alarms 13 % against 11 %. It suggests a commanded operation; it is not proof. The
+  15-minute window is much noisier. Adding telecommands to the similarity gave no clear gain.
+- **Which channel to look at first.** The channel with the largest jump from the previous 6 h is a labelled one in 98 % of the alarms. The test is easy: always
+  naming the channels most often labelled gives 96 %. Per class, the average precision is 0.86 against 0.77.
+- **Operator card.** `scripts/operator_card.py` puts it together: channels to look at, slow drift under way, unusual telecommands, the three most similar past
+  alarms with the outcome of their review, and a reading that admits "no known explanation". Random examples, hits and misses:
+  `results/patterns/cards.md` and `results/patterns/figures/cards.png`. No operator has assessed it.
+- **The card must not reassure.** For the first alarm of the 15 anomalies, the most similar past alarm is a non-event in 7, a nominal event in 7 and an anomaly
+  in only 1. The card therefore says that similarity does not rule out a fault whenever none of the similar cases is an anomaly.
+- **From symptom to failure mode** the failure-mode table (FMECA) of the spacecraft is needed, and ESA-ADB does not include it (`docs/SOTA_PM.md` §13).
+
+### 7.15 Proposal for production
+| Decision | Proposal | Basis |
+|---|---|---|
+| Slow drifts | Trend tests on 21-28 daily values: one on the level, one on the noise, each with its own threshold | measured one by one; their sum would be about 0.28 FA / 30 d per channel |
+| Changes over days | PCA fitted once on 26 days | §7.3 |
+| Data to start | About 3 months: 28 days of window and 60 to set the threshold | measured |
+| Better | 4-6 months for the profile; one year to cover the seasons | fewer false alarms, measured; ATHMoS practice |
+| Refit | Not needed for 6 months (profile). If refitted, leave out the latest 30-60 days | measured on the profile |
+| After a repair or configuration change | Refit once it is verified, never because of a drift alarm | literature, `docs/SOTA_PM.md` §14 |
+| Each alarm | Operator card, never automatic silencing | §7.13-7.14 |
+
+**What the validation does not show:** the drifts are injected and Mission 2 has no documented wear failure; there is one spacecraft with 23 test channels, which
+have been looked at many times. Before trusting it, freeze the method and run it once on Mission 1, and then on data with real faults such as CARE to Compare.
 
 ## 8. Recommended workflow (if adopted)
 
