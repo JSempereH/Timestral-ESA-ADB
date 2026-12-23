@@ -9,15 +9,20 @@ drift included. One forecast per day serves the four ages.
     z       (value - median) / (interquartile range / 1.349) of the forecast at its own horizon, clipped to +-5 so that no age decides alone
     ages    PRIMARY, fixed in advance: mean of the z of the four ages, one CUSUM, one threshold. An age without 30 days of earlier data is left out of the mean
     others  exploratory: each age alone; the z furthest from zero; old minus recent (mean z of 30 and 60 d minus mean z of 1 and 7 d); forecast gap (forecast of
-            1 day before minus that of 60 days before, over the uncertainty of the latter); and the primary one with a naive forecaster (last value) instead of Timestral
+            1 day before minus that of 60 days before, over the uncertainty of the latter); and the primary one with NaiveEmpirical instead of Timestral (last value plus
+            the quantiles of the past h-day changes, median included), or with exactly the last value and the same spread
 
 PART 2, PCA of 24-h windows fitted once on 26 days that ended 1, 3, 6, 12 or 24 months before the calibration of the threshold (which takes the 61 days before the
 drift), on the first 26 days of the mission, or refitted every 7 or 28 days without the latest 60 days. Always compared on the same windows.
 
+PART 3 (added on 2026-12-23 after an external audit). In part 2 the threshold is always recent. Here the model and its threshold are both set 0 to 24 months before and
+never touched again, without the common margin, which for the PCA often falls outside the grid of thresholds. False alarms are an outcome, not a target. Windows where no threshold was silent are counted
+apart, and differences use only the windows with a threshold on both dates. Mann-Kendall has no model: only its threshold ages.
+
 Recommended only if the primary beats Mann-Kendall with a 95 % interval that excludes 0 and similar false alarms. No label is used, except to leave labelled
 anomalies out of the windows.
 
-    python scripts/bench_change_ages.py pilot | timestral [--hosts N] | pca | cost | report [--workers 4]
+    python scripts/bench_change_ages.py pilot | timestral [--hosts N] | naive | pca | frozen | cost | report [--workers 4]
 """
 from __future__ import annotations
 
@@ -47,6 +52,7 @@ AGES, CTX_D, MIN_D, CLIP = (1, 7, 30, 60), 512, 30, 5.0
 Q25, Q50, Q75 = (QUANTILE_LEVELS.index(q) for q in (0.25, 0.5, 0.75))
 MONTHS, BANK = (1, 3, 6, 12, 24), 26
 MONTH = 365.25 / 12
+NAIVE, LAST = "NaiveEmpirical, ages 1+7+30+60 d", "Last value alone, ages 1+7+30+60 d"
 PRIMARY, MK = "Timestral, ages 1+7+30+60 d (primary)", "mann-kendall28 (1 h)"
 _MODEL = {}
 
@@ -118,8 +124,8 @@ def score(name_streams: dict, H: pd.DataFrame, S: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def timestral_host(h: dict) -> str:
-    p = RAW / "timestral" / f"{h['host']}.parquet"
+def timestral_host(h: dict, names: tuple = ("timestral",)) -> str:
+    p = RAW / names[0] / f"{h['host']}.parquet"
     if p.exists():
         return f"cached {h['host']}"
     T, H = time.time(), pd.DataFrame([h])
@@ -132,21 +138,23 @@ def timestral_host(h: dict) -> str:
     O0 = np.arange(max(first - max(AGES), MIN_D - 1), last - 1)
     O1 = O0[O0 >= d0]                                                     # before the drift every scenario has the same forecasts
     td = ORIGIN + (np.arange(first, last) + 1) * DAY + 60.0
-    for name in ("timestral", "naive"):
+    for name in names:
         jobs = [(null, o) for o in O0] + [(s, o) for s in X if s != null for o in O1]
         q = dict(zip(jobs, predict(name, [X[s] for s, _ in jobs], [int(o) for _, o in jobs])))
         for s in X:
             Z, gap = np.full((last - first, len(AGES)), np.nan), np.full(last - first, np.nan)
+            L = Z.copy()                                                  # residual against the last value alone
             for i, d in enumerate(range(first, last)):
                 f = [q.get((s if d - a >= d0 else null, d - a)) for a in AGES]
                 for k, v in enumerate(f):
                     if v is not None:
                         Z[i, k] = np.clip(residual_z(X[s][d], *v[k]), -CLIP, CLIP)
+                        L[i, k] = np.clip(residual_z(X[s][d], v[k][0], X[s][d - AGES[k]], v[k][2]), -CLIP, CLIP)
                 if f[0] is not None and f[3] is not None:
                     gap[i] = np.clip(residual_z(f[0][0][1], *f[3][3]), -CLIP, CLIP)
             C = combine(Z)
             if name == "naive":
-                V = {"Naive forecaster, ages 1+7+30+60 d": C["ages"]}
+                V = {NAIVE: C["ages"], LAST: combine(L)["ages"]}
             else:
                 V = {PRIMARY: C["ages"], "Timestral, furthest age": C["far"], "Timestral, old minus recent": C["old-recent"], "Timestral, forecast gap 60-1 d": gap,
                      **{f"Timestral, {a} d ahead": C[a] for a in AGES}}
@@ -156,6 +164,10 @@ def timestral_host(h: dict) -> str:
     score(out, H, S).to_parquet(p.with_suffix(".tmp"))
     p.with_suffix(".tmp").rename(p)
     return f"scored {h['host']} in {time.time() - T:.0f} s"
+
+
+def naive_host(h: dict) -> str:
+    return timestral_host(h, ("naive",))
 
 
 def parallel(f, jobs: list, workers: int) -> list:
@@ -188,6 +200,66 @@ def pca_host(h: dict) -> pd.DataFrame:
         for n, (g, every) in V.items():
             out.setdefault(n, {})[s.sid] = tb[live], increments(bb.pca_scores(tb, W, start, BANK, every, lag_d=g)[live], ("pos",))
     return score(out, H, S).assign(age_start=(d0 - CAL_D - BANK) / MONTH)
+
+
+def frozen_host(h: dict) -> pd.DataFrame:
+    """Model AND silent threshold set m months ago and never touched. Same models as `PCA, m months old`; only the date of the threshold changes.
+
+    The 60 days that set the threshold are the ones just after the bank; their increments take the place of the calibration days of the stream."""
+    y0, H = rm.series(h["channel"])[0].ravel(), pd.DataFrame([h])
+    S, d0, out = bs.scenarios(H), int((h["t0"] - ORIGIN) // DAY), {}
+    tb = ORIGIN + 3600.0 * (np.arange(len(y0)) + 1)
+    keep = tb <= h["t0"] + POST_D * DAY
+    y0, tb, start = y0[keep], tb[keep], int(ORIGIN // DAY) + d0 - CAL_D
+    live = np.where(tb > h["t0"] - CAL_D * DAY)[0]
+    past = tb[live] < h["t0"] - DAY
+    for s in S.itertuples():
+        y = y0 + s.sign * s.mag * h["sigma"] * np.maximum(tb - h["t0"], 0) / DAY
+        W, mk = bb.windows(y, bb.W_PCA), increments(bs.mann_kendall(tb, y), ("up", "down"))
+        for m in (0, *MONTHS):
+            g = round(m * MONTH)
+            if d0 - CAL_D - g - 1 - BANK < 0:
+                continue
+            at = np.where(past, live - 24 * g, live)
+            out.setdefault(f"PCA|{m}", {})[s.sid] = tb[live], increments(bb.pca_scores(tb, W, start - g, BANK, 10_000), ("pos",))[at]
+            out.setdefault(f"MK|{m}", {})[s.sid] = tb[live], mk[at]
+    return score(out, H, S) if out else pd.DataFrame()
+
+
+def frozen(workers: int) -> None:
+    H = pd.read_parquet(bs.SOUT / "hosts.parquet")
+    pd.concat(parallel(frozen_host, H.to_dict("records"), workers), ignore_index=True).to_parquet(RAW / "frozen.parquet")
+
+
+def frozen_table(A: pd.DataFrame, H: pd.DataFrame, max_m: int) -> pd.DataFrame:
+    """Each window keeps its own old silent threshold, without the common margin: for the PCA that margin often falls outside the grid of thresholds."""
+    from audit_checks import clusters
+    A = A[A.host.isin(H.host)]
+    b = A[(A.window == "calib") & (A.alarms == 0)].groupby(["detector", "host"]).j.min().rename("base").reset_index()
+    M = A[A.window == "monitor"].merge(b, on=["detector", "host"])
+    M["kk"] = M.j - M.base
+    ch = H.set_index("host").channel
+    cl, R, rows = ch.map(clusters()), {}, []
+    for fam, title in (("PCA", "PCA"), ("MK", "Mann-Kendall")):
+        for m in [x for x in (0, *MONTHS) if x <= max_m]:
+            D = M[M.detector == f"{fam}|{m}"]
+            D = D[D.kk == 0]
+            null = D[D.kind == "null"].set_index("host")
+            fa, first = null.alarms.reindex(H.host), null.delay_s
+            r = D[D.kind != "null"]
+            hit = (r.delay_s.notna() & r.host.map(first).isna()).groupby(r.host).mean().reindex(H.host)
+            R[fam, m] = X = pd.DataFrame({"fa": fa * 30 / POST_D, "hit": hit.fillna(0), "c": cl})
+
+            def ci(col, Y=R[fam, 0], X=X):
+                both = X.fa.notna() & Y.fa.notna()
+                g = pd.DataFrame({"d": (X[col] - Y[col])[both], "c": X.c[both]}).groupby("c").d.agg(["sum", "size"]).to_numpy(float)
+                i = np.random.default_rng(0).integers(len(g), size=(4000, len(g)))
+                v = g[i, 0].sum(1) / g[i, 1].sum(1)
+                return f"{g[:, 0].sum() / g[:, 1].sum():+.2f} [{np.quantile(v, .025):+.2f}, {np.quantile(v, .975):+.2f}]"
+            rows.append({"detector": title, "months since set up": m, "windows with a threshold": f"{int(fa.notna().sum())} of {len(H)}",
+                         "FA / 30 d in them": X.fa.mean(), "FA minus just set up": ci("fa"), "windows with a false alarm": (X.fa > 0).sum() / X.fa.notna().sum(),
+                         "drifts found": X.hit.mean(), "found minus just set up": ci("hit")})
+    return pd.DataFrame(rows).round(2)
 
 
 def pca(workers: int) -> None:
@@ -276,13 +348,14 @@ def report() -> None:
     txt = ["# E4: references of several ages\n\n" + __doc__.split("\n\n    python")[0] + "\n"]
     P = pd.read_parquet(RAW / "pilot.parquet").groupby("age").median(numeric_only=True).round(3).reset_index()
     txt.append(f"## Pilot: error of the forecast of the daily median, in units of the usual day-to-day change (median of 8 channels)\n\n{bc.md(P, index=False)}\n")
-    T = pd.concat([pd.read_parquet(p) for p in sorted((RAW / "timestral").glob("*.parquet"))], ignore_index=True)
+    T = pd.concat([pd.read_parquet(p) for d in ("timestral", "naive") for p in sorted((RAW / d).glob("*.parquet"))], ignore_index=True)
+    T = T[~T.detector.str.startswith("Naive forecaster")]                 # old name of the same scores, now in raw/naive
     done = H[H.host.isin(T.host)]
     A = pd.concat([T, ref], ignore_index=True)
     for title, HH in (("all windows", done), ("windows where the four ages exist during the whole calibration",
                                              done[(done.t0 - ORIGIN) / DAY - CAL_D - max(AGES) >= MIN_D])):
         for lab, target in bs.TARGETS.items():
-            t, R = table(A, HH, ((MK, "Mann-Kendall"), ("Naive forecaster, ages 1+7+30+60 d", "naive")), target)
+            t, R = table(A, HH, ((MK, "Mann-Kendall"), (NAIVE, "NaiveEmpirical")), target)
             txt.append(f"## Part 1, {title}: {len(HH)} of {HH.channel.nunique()} channels, target {lab}\n\n{bc.md(t, index=False)}\n")
     A2 = pd.concat([pd.read_parquet(RAW / "pca.parquet"), ref[ref.detector == MK]], ignore_index=True)
     ages = [f"PCA, {m} month{'s' * (m > 1)} old" for m in MONTHS]
@@ -302,6 +375,11 @@ def report() -> None:
                     v = g[i, 0].sum(1) / g[i, 1].sum(1)
                     ci.append({"detector": d, "drifts found": round(r.hit.mean(), 2), "95 % CI": f"{np.quantile(v, .025):.2f} to {np.quantile(v, .975):.2f}"})
                 txt.append(f"Interval of each rate, {len(g)} groups of channels:\n\n{bc.md(pd.DataFrame(ci), index=False)}\n")
+    F = pd.read_parquet(RAW / "frozen.parquet")
+    for m in (24, 12):
+        HH = H[H.host.isin(F[F.detector == f"PCA|{m}"].host)]
+        txt.append(f"## Part 3, model and threshold never touched again, {len(HH)} windows with {m} months of history, no common margin\n\n"
+                   f"{bc.md(frozen_table(F, HH, m), index=False)}\n")
     if (RAW / "cost.json").exists():
         txt.append(f"## Cost, one thread\n\n{bc.md(pd.DataFrame(json.loads((RAW / 'cost.json').read_text())).round(2), index=False)}\n")
     (OUT / "tables.md").write_text("\n".join(txt))
@@ -310,11 +388,11 @@ def report() -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("pilot", "timestral", "pca", "cost", "report"))
+    ap.add_argument("cmd", choices=("pilot", "timestral", "naive", "pca", "frozen", "cost", "report"))
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--hosts", type=int, help="short test: only this many windows")
     a = ap.parse_args()
-    if a.cmd == "timestral":
-        parallel(timestral_host, pd.read_parquet(bs.SOUT / "hosts.parquet").to_dict("records")[: a.hosts], a.workers)
+    if a.cmd in ("timestral", "naive"):
+        parallel(timestral_host if a.cmd == "timestral" else naive_host, pd.read_parquet(bs.SOUT / "hosts.parquet").to_dict("records")[: a.hosts], a.workers)
     else:
-        {"pilot": lambda: pilot(a.workers), "pca": lambda: pca(a.workers), "cost": cost, "report": report}[a.cmd]()
+        {"pilot": lambda: pilot(a.workers), "pca": lambda: pca(a.workers), "frozen": lambda: frozen(a.workers), "cost": cost, "report": report}[a.cmd]()

@@ -4,9 +4,10 @@ ESA-ADB (Kotowski et al., 2024, papers/ESA-ADB.pdf) ranks detectors by the prior
 affected subsystems and channels, then one alarm per event, then timing. Its metrics are used here as published (src/tsbench/esa_adb), on its test half of
 Mission 2 (from 2001-10-01) and its two channel sets (all 47, and the lightweight 18-28).
 
-    alarms  alarm intervals of every channel, whole mission: the two E3 detectors at k = 2 and 3, and GlobalSTD, which checks our pipeline against the paper
+    alarms  alarm intervals of every channel, whole mission: the two E3 detectors at k = 2 and 3, and GlobalSTD with the authors' preparation (18-s grid),
+            which checks our pipeline against the paper; our detectors read the native samples
     score   official metrics, all events and anomalies only
-    plan    alarms explained by the mission plan (events.csv: operations and their times, from the operators), against the same plan moved to other dates
+    plan    alarms explained by the mission plan (events.csv: operations and their times, from the operators), against the same alarms moved to other dates of the period
     report  results/esa_adb/tables.md
 
 GlobalSTD uses the labels of the training half, as in the paper; it is a control, not a candidate. The others never see a label.
@@ -35,7 +36,25 @@ RAW = OUT / "raw"
 TEST = pd.Timestamp("2001-10-01").timestamp()
 LIGHT = [f"channel_{i}" for i in range(18, 29)]
 NAMES = {"climatology": "Climatology", "timestral-5M-ctx2048-h1024": "Timestral 5M H1024"}
-DAY, MAX_PLAN, TOL = 86400, 3 * 86400, 600      # plan entries longer than 3 days are mission phases, not operations; 10 min for propagation delays
+EVENTS = ["anomaly", "rare event"]                  # "all events" of the paper: never communication gaps or invalid segments (Mission 2 has none)
+DAY, MAX_PLAN, TOL, GRID = 86400, 3 * 86400, 600, 18.0      # plan entries longer than 3 days are mission phases, not operations; 10 min for propagation delays
+
+
+def official_grid(t: np.ndarray, y: np.ndarray, lab: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(time, value, label) every 18 s as the authors prepare Mission 2 (notebooks/data-prep/Mission2_semiunsupervised_prep_from_raw.py).
+
+    Zero-order hold; the last annotated sample of a step that ends nominal is put on the next step, so that no short event is lost. They also take the
+    difference of channels 29-46, but none of those is a target channel."""
+    a = int(np.floor(t[0] / GRID))
+    g = np.arange(a, int(np.ceil(t[-1] / GRID)) + 1) * GRID
+    k = np.maximum(np.searchsorted(t, g, "right") - 1, 0)
+    v, w, step = y[k].copy(), lab[k].copy(), np.floor(t / GRID).astype(np.int64)
+    s = np.flatnonzero(np.r_[True, np.diff(step) != 0])
+    e, note = np.r_[s[1:], len(t)] - 1, np.maximum.reduceat(np.where(lab > 0, np.arange(len(t)), -1), s)
+    q = (e > s) & (lab[e] == 0) & (note >= s)
+    at, note = step[s[q]] + 1 - a, note[q]
+    v[at[at < len(g)]], w[at[at < len(g)]] = y[note[at < len(g)]], lab[note[at < len(g)]]
+    return g, v, w
 
 
 def one_channel(c: str) -> dict:
@@ -48,12 +67,14 @@ def one_channel(c: str) -> dict:
         for k in (2.0, 3.0):
             f = s > fm.online_quantile_threshold(s, t, k=k, warmup_s=fm.WARMUP_S)
             out[f"{title}, k={k:g}"] = fm.alarm_intervals(f, t, dt, merge_gap_s=1800)
-    fit = (ts < TEST) & (lab == 0)
-    mu, sd = y[fit].mean(), y[fit].std()
-    end = np.r_[ts[1:], ts[-1] + dt]                                    # a value holds until the next one (zero-order hold)
+    train = ts <= TEST
+    _, v, w = official_grid(ts[train], y[train], lab[train])
+    g, x, _ = official_grid(ts[~train], y[~train], lab[~train])
+    v, x = v.astype(np.float32), x.astype(np.float32)
+    mu, sd = v[w == 0].mean(), v[w == 0].std() or 1.0
     for k in (3, 5):
-        p = np.diff(np.r_[0, (np.abs(y - mu) > k * sd).astype(int), 0])
-        out[f"GlobalSTD{k} (control)"] = np.stack([ts[p[:-1] == 1], end[np.where(p == -1)[0] - 1]], 1)
+        p = np.diff(np.r_[0, ((x > mu + k * sd) | (x < mu - k * sd)).astype(int), 0])
+        out[f"GlobalSTD{k} (control)"] = np.stack([g[p[:-1] == 1], g[np.where(p == -1)[0] - 1] + GRID], 1)
     return {"channel": c, "end": float(ts[-1]), "alarms": out, "target": c in m.target_channels}
 
 
@@ -102,7 +123,7 @@ def one_score(job) -> dict:
     name, subset, only = job
     R = [r for r in pd.read_pickle(RAW / "alarms.pkl") if subset == "full" or r["channel"] in LIGHT]
     chans, b = [r["channel"] for r in R], min(r["end"] for r in R)
-    Y, sel = truth(chans, b), {"Category": ["anomaly"]} if only else None
+    Y, sel = truth(chans, b), {"Category": ["anomaly"] if only else EVENTS}
     A = {r["channel"]: r["alarms"][name] for r in R}
     whole = steps(np.concatenate(list(A.values())), TEST, b)
     info = pd.read_csv(ROOT / "data/raw/ESA-Mission2/channels.csv")
@@ -113,7 +134,7 @@ def one_score(job) -> dict:
         c = ChannelAwareFScore(0.5, sel).score(Y, {c: steps(a, TEST, b) for c, a in A.items()},
                                                {k: list(v) for k, v in info.groupby("Subsystem").Channel})
     days = (b - TEST) / DAY
-    return {"detector": name, "channels": subset, "events": "anomalies" if only else "all", "n": Y[Y.Category == "anomaly"].ID.nunique() if only else Y.ID.nunique(),
+    return {"detector": name, "channels": subset, "events": "anomalies" if only else "all", "n": Y[Y.Category.isin(sel["Category"])].ID.nunique(),
             **s, "ADTQC": q["Total"], "after": q["AfterRate"], **c, "alarms / day": int((whole[:, 1] == 1).sum()) / days}
 
 
@@ -138,7 +159,11 @@ def mission_plan() -> np.ndarray:
 
 
 def starts_in(t: np.ndarray, plan: np.ndarray) -> np.ndarray:
-    p = fm.merge_intervals(plan + [-TOL, TOL])
+    return inside(t, fm.merge_intervals(plan + [-TOL, TOL]))
+
+
+def inside(t: np.ndarray, p: np.ndarray) -> np.ndarray:
+    """p: sorted intervals without overlap."""
     k = np.searchsorted(p[:, 0], t, "right") - 1
     return (k >= 0) & (t <= p[np.maximum(k, 0), 1])
 
@@ -151,20 +176,34 @@ def touches(a: np.ndarray, iv: np.ndarray) -> np.ndarray:
     return (k >= 0) & (iv[np.maximum(k, 0), 1] >= a[:, 0])
 
 
-def plan(n_shift: int = 200) -> None:
+def repeated(e: pd.DataFrame) -> set:
+    """IDs of the rare events that are not the first one of their class. Anomalies and events without a class never count as a precedent."""
+    c = e.Class.fillna("").str.strip().str.lower()
+    d = e[(e.Category == "rare event") & ~c.isin(["", "unknown"])].drop_duplicates("ID").sort_values("first")
+    return set(d[d.duplicated("Class")].ID)
+
+
+def moved_plan(s: np.ndarray, plan: np.ndarray, a: float, b: float) -> np.ndarray:
+    """Fraction of alarms that start in the plan, after moving the alarms by every whole number of days from 30 to n - 30, inside [a, b).
+
+    Whole days keep the hour of the day, and staying in the period keeps its density of operations."""
+    n = int((b - a) // DAY)
+    s, p = s[s < a + n * DAY], fm.merge_intervals(plan + [-TOL, TOL])
+    return np.array([inside(a + (s - a + d * DAY) % (n * DAY), p).mean() for d in range(30, n - 29)])
+
+
+def plan() -> None:
     R, P = pd.read_pickle(RAW / "alarms.pkl"), mission_plan()
     e = fm.pl.read_parquet(fm.DATA / "events.parquet").to_pandas()
     for c in ("StartTime", "EndTime"):
         e[c] = e[c].astype("datetime64[ns]").astype("int64") / 1e9
     e["first"] = e.groupby("ID").StartTime.transform("min")
-    order = e.drop_duplicates("ID").sort_values("first")
-    e["repeat"] = e.ID.isin(order[order.duplicated("Class")].ID)        # not the first event of its class
+    e["repeat"] = e.ID.isin(repeated(e))
     T0, T1 = pd.Timestamp("2000-01-01").timestamp(), min(r["end"] for r in R)
-    rng, rows = np.random.default_rng(0), []
-    shifts = rng.uniform(30 * DAY, T1 - T0 - 30 * DAY, n_shift)
+    rows = []
     for half, a, b in (("2000-01 to 2001-09", T0, TEST), ("2001-10 to 2003-06 (test)", TEST, T1)):
         E = e[(e["first"] >= a) & (e["first"] < b)]
-        rare, anom = E[E.Category != "anomaly"], E[E.Category == "anomaly"]
+        rare, anom = E[E.Category == "rare event"], E[E.Category == "anomaly"]
         for name in [n for n in R[0]["alarms"] if "control" not in n]:
             Q = []                                                       # one row per alarm
             for r in R:
@@ -183,14 +222,15 @@ def plan(n_shift: int = 200) -> None:
                         got |= set(G.ID[touches(G[["StartTime", "EndTime"]].to_numpy(), v)])
                 return len(got)
             other = Q[~Q.rare & ~Q.anomaly]
-            moved = [starts_in(T0 + (other.s.to_numpy() - T0 + d) % (T1 - T0), P).mean() for d in shifts]
+            moved = moved_plan(other.s.to_numpy(), P, a, b)
             kept = Q[~Q.planned]
             days = (b - a) / DAY * len(R)
             rep = rare[rare.repeat]
             rows.append({"period": half, "detector": name, "alarms / channel-day": len(Q) / days, "with the plan": len(kept) / days,
                          "repeated rare events alarmed": found(Q, rep) / rep.ID.nunique(), "with the plan ": found(kept, rep) / rep.ID.nunique(),
-                         "alarms with no annotation in the plan": other.planned.mean(), "plan on other dates, mean (95 %)":
-                         f"{np.mean(moved):.3f} ({np.quantile(moved, 0.025):.3f}-{np.quantile(moved, 0.975):.3f})",
+                         "alarms with no annotation in the plan": other.planned.mean(), "same alarms on other dates, mean": moved.mean(),
+                         "central 95 % of the dates (not a CI)": f"{np.quantile(moved, 0.025):.3f}-{np.quantile(moved, 0.975):.3f}",
+                         "dates with as many or more": (moved >= other.planned.mean()).mean(),
                          "anomalies found": f"{found(Q, anom)} of {anom.ID.nunique()}", "with the plan  ": found(kept, anom),
                          "alarms on anomalies": f"{Q.anomaly.mean():.4f}", "with the plan   ": f"{kept.anomaly.mean():.4f}"})
     pd.DataFrame(rows).to_parquet(RAW / "plan.parquet")
@@ -201,6 +241,21 @@ def plan(n_shift: int = 200) -> None:
     pd.DataFrame(H).to_parquet(RAW / "hard.parquet")
 
 
+# Tables 2 of the paper, Mission 2, all events: the values of GlobalSTD that our pipeline should reproduce
+PAPER = {("light", "GlobalSTD3 (control)"): [0.054, 0.006, 1.000, 0.007, 0.740, 0.296, 0.569, 0.997, 0.946, 0.951, 0.462, 0.767, None, None, None],
+         ("light", "GlobalSTD5 (control)"): [0.061, 0.061, 1.000, 0.075, 0.935, 0.717, 0.881, 0.997, 0.989, 0.992, 0.372, 0.723, None, None, None],
+         ("full", "GlobalSTD5 (control)"): [0.077, 0.052, 0.992, 0.064, 0.904, 0.628, 0.831, 0.993, 0.989, 0.941, 0.490, 0.787, 0.983, 0.951, 0.969]}
+
+
+def against_paper(S: pd.DataFrame) -> pd.DataFrame:
+    cols = [c for c in S.columns if c not in ("detector", "channels", "events", "n", "alarms / day")]
+    rows = {}
+    for (sub, det), v in PAPER.items():
+        r = S[(S.channels == sub) & (S.detector == det) & (S.events == "all")].iloc[0]
+        rows[f"{det[:10]}, {sub}: ours"], rows[f"{det[:10]}, {sub}: paper"] = [round(r[c], 3) for c in cols], v
+    return pd.DataFrame(rows, index=cols).rename_axis("metric").reset_index()
+
+
 def report() -> None:
     from bench_change import md
     S, txt = pd.read_parquet(RAW / "scores.parquet"), ["# ESA-ADB protocol on Mission 2 (generated by scripts/bench_esa_adb.py)\n\n" + __doc__.split("\n\n    python")[0] + "\n"]
@@ -208,6 +263,7 @@ def report() -> None:
     for (sub, ev), d in S.groupby(["channels", "events"], sort=False):
         d = d.drop(columns=["channels", "events", "n"]).dropna(axis=1, how="all")
         txt.append(f"## {sub} channel set, {ev} ({S[(S.channels == sub) & (S.events == ev)].n.iloc[0]} events)\n\n{md(d.round(4), index=False)}\n")
+    txt.append(f"## Control against the published values (all events)\n\n{md(against_paper(S), index=False)}\n")
     for title, f in (("Mission plan", "plan"), ("Events that the paper lists as hard: channels with an alarm", "hard")):
         txt.append(f"## {title}\n\n{md(pd.read_parquet(RAW / f'{f}.parquet').round(3), index=False)}\n")
     (OUT / "tables.md").write_text("\n".join(txt))

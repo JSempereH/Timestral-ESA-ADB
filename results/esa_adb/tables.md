@@ -6,9 +6,10 @@ ESA-ADB (Kotowski et al., 2024, papers/ESA-ADB.pdf) ranks detectors by the prior
 affected subsystems and channels, then one alarm per event, then timing. Its metrics are used here as published (src/tsbench/esa_adb), on its test half of
 Mission 2 (from 2001-10-01) and its two channel sets (all 47, and the lightweight 18-28).
 
-    alarms  alarm intervals of every channel, whole mission: the two E3 detectors at k = 2 and 3, and GlobalSTD, which checks our pipeline against the paper
+    alarms  alarm intervals of every channel, whole mission: the two E3 detectors at k = 2 and 3, and GlobalSTD with the authors' preparation (18-s grid),
+            which checks our pipeline against the paper; our detectors read the native samples
     score   official metrics, all events and anomalies only
-    plan    alarms explained by the mission plan (events.csv: operations and their times, from the operators), against the same plan moved to other dates
+    plan    alarms explained by the mission plan (events.csv: operations and their times, from the operators), against the same alarms moved to other dates of the period
     report  results/esa_adb/tables.md
 
 GlobalSTD uses the labels of the training half, as in the paper; it is a control, not a candidate. The others never see a label.
@@ -19,7 +20,7 @@ GlobalSTD uses the labels of the training half, as in the paper; it is a control
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Climatology, k=2 | 0.568 | 0.0432 | 0.9917 | 0.0535 | 0.6296 | 0.3045 | 0.5188 | 0.8659 | 0.805 | 0.9373 | 0.8518 | 0.9097 | 0.8605 | 0.989 | 0.8733 | 12.7194 |
 | Climatology, k=3 | 0.7047 | 0.1492 | 0.989 | 0.1797 | 0.7589 | 0.477 | 0.6787 | 0.9571 | 0.9441 | 0.9669 | 0.7894 | 0.9104 | 0.9438 | 0.98 | 0.9469 | 3.9201 |
-| GlobalSTD5 (control) | 0.077 | 0.0517 | 0.9917 | 0.0638 | 0.9041 | 0.6282 | 0.8311 | 0.9935 | 0.9889 | 0.9734 | 0.5039 | 0.8117 | 0.982 | 0.9436 | 0.9665 | 17.3997 |
+| GlobalSTD5 (control) | 0.0774 | 0.0515 | 0.9917 | 0.0635 | 0.9039 | 0.6278 | 0.8308 | 0.9932 | 0.9889 | 0.9734 | 0.5029 | 0.8111 | 0.982 | 0.9436 | 0.9665 | 17.4201 |
 | Timestral 5M H1024, k=2 | 0.5911 | 0.0399 | 0.9862 | 0.0493 | 0.6731 | 0.3014 | 0.5399 | 0.8582 | 0.8067 | 0.9408 | 0.8196 | 0.9013 | 0.8768 | 0.982 | 0.8865 | 13.627 |
 | Timestral 5M H1024, k=3 | 0.6879 | 0.1019 | 0.9862 | 0.1242 | 0.7516 | 0.3783 | 0.6277 | 0.9342 | 0.9244 | 0.9597 | 0.7785 | 0.898 | 0.9286 | 0.9738 | 0.9306 | 5.547 |
 
@@ -29,7 +30,7 @@ GlobalSTD uses the labels of the training half, as in the paper; it is a control
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Climatology, k=2 | 0.2 | 0.0006 | 0.8333 | 0.0008 | 0.5374 | 0.4523 | 0.5179 | 0.7742 | 1 | 0.1693 | 0.4583 | 0.1879 | 0.4167 | 0.8333 | 0.4516 | 12.7194 |
 | Climatology, k=3 | 0.4167 | 0.0024 | 0.8333 | 0.0031 | 0.6279 | 0.5487 | 0.6103 | 0.7548 | 1 | 0.2618 | 0.4583 | 0.2714 | 0.5 | 0.6667 | 0.5185 | 3.9201 |
-| GlobalSTD5 (control) | 0.0833 | 0.0005 | 0.5 | 0.0006 | 0.4748 | 0.5599 | 0.4897 | 0.6145 | 1 | 0.1667 | 0.0625 | 0.125 | 0.1667 | 0.1667 | 0.1667 | 17.3997 |
+| GlobalSTD5 (control) | 0.0833 | 0.0005 | 0.5 | 0.0006 | 0.4748 | 0.5599 | 0.4897 | 0.6142 | 1 | 0.1667 | 0.0625 | 0.125 | 0.1667 | 0.1667 | 0.1667 | 17.4201 |
 | Timestral 5M H1024, k=2 | 0.2069 | 0.0007 | 1 | 0.0009 | 0.7321 | 0.5391 | 0.6832 | 0.8325 | 1 | 0.4333 | 0.5625 | 0.4287 | 0.6806 | 1 | 0.7057 | 13.627 |
 | Timestral 5M H1024, k=3 | 0.4 | 0.0019 | 1 | 0.0024 | 0.7364 | 0.5414 | 0.687 | 0.8164 | 1 | 0.4603 | 0.4792 | 0.3783 | 0.6389 | 0.8333 | 0.6567 | 5.547 |
 
@@ -39,8 +40,8 @@ GlobalSTD uses the labels of the training half, as in the paper; it is a control
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Climatology, k=2 | 0.8258 | 0.0979 | 0.9886 | 0.1195 | 0.7423 | 0.4054 | 0.6365 | 0.9126 | 0.8931 | 0.9681 | 0.8165 | 0.9179 | 0.9886 | 0.9886 | 0.9886 | 5.569 |
 | Climatology, k=3 | 0.8932 | 0.2969 | 0.98 | 0.345 | 0.896 | 0.6819 | 0.843 | 0.9677 | 0.9621 | 0.9735 | 0.7384 | 0.8945 | 0.98 | 0.98 | 0.98 | 1.8777 |
-| GlobalSTD3 (control) | 0.0529 | 0.0055 | 1 | 0.0068 | 0.7399 | 0.2947 | 0.5683 | 0.9967 | 0.9543 | 0.9521 | 0.517 | 0.7981 | 1 | 1 | 1 | 107.528 |
-| GlobalSTD5 (control) | 0.0606 | 0.061 | 1 | 0.0751 | 0.9346 | 0.7175 | 0.8813 | 0.9969 | 0.9886 | 0.9898 | 0.4496 | 0.7756 | 1 | 1 | 1 | 17.4906 |
+| GlobalSTD3 (control) | 0.0536 | 0.0057 | 1 | 0.0071 | 0.7395 | 0.295 | 0.5683 | 0.9968 | 0.9429 | 0.9546 | 0.5151 | 0.7982 | 1 | 1 | 1 | 103.814 |
+| GlobalSTD5 (control) | 0.0609 | 0.0609 | 1 | 0.0749 | 0.9348 | 0.7165 | 0.8811 | 0.9965 | 0.9886 | 0.9898 | 0.4476 | 0.7737 | 1 | 1 | 1 | 17.464 |
 | Timestral 5M H1024, k=2 | 0.8119 | 0.0816 | 0.9743 | 0.0999 | 0.7722 | 0.3517 | 0.6232 | 0.9165 | 0.8915 | 0.9601 | 0.7795 | 0.899 | 0.9743 | 0.9743 | 0.9743 | 6.569 |
 | Timestral 5M H1024, k=3 | 0.8525 | 0.2365 | 0.9743 | 0.2787 | 0.8912 | 0.5466 | 0.7914 | 0.9697 | 0.9707 | 0.9698 | 0.7352 | 0.8878 | 0.9743 | 0.9743 | 0.9743 | 2.3448 |
 
@@ -50,23 +51,43 @@ GlobalSTD uses the labels of the training half, as in the paper; it is a control
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Climatology, k=2 | 0 | 0 | 0 | 0 | 0.3746 | 0.3784 | 0.3754 |  |  | 0 | 0 | 0 | 0 | 0 | 0 | 5.569 |
 | Climatology, k=3 | 0 | 0 | 0 | 0 | 0.5 | 0 | 0 |  |  | 0 | 0 | 0 | 0 | 0 | 0 | 1.8777 |
-| GlobalSTD3 (control) | 0.0256 | 0 | 1 | 0 | 0.8258 | 0.862 | 0.8328 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 107.528 |
-| GlobalSTD5 (control) | 0.0357 | 0.0002 | 1 | 0.0002 | 0.894 | 0.9942 | 0.9124 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 17.4906 |
+| GlobalSTD3 (control) | 0.0256 | 0 | 1 | 0 | 0.8258 | 0.8619 | 0.8328 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 103.814 |
+| GlobalSTD5 (control) | 0.0357 | 0.0002 | 1 | 0.0002 | 0.894 | 0.9942 | 0.9124 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 17.464 |
 | Timestral 5M H1024, k=2 | 1 | 0.0003 | 1 | 0.0003 | 1 | 0.9715 | 0.9942 | 1 | 1 | 1 | 0.6667 | 0.9091 | 1 | 1 | 1 | 6.569 |
 | Timestral 5M H1024, k=3 | 1 | 0.0009 | 1 | 0.0011 | 1 | 0.9603 | 0.9918 | 1 | 1 | 1 | 0.3333 | 0.7143 | 1 | 1 | 1 | 2.3448 |
 
+## Control against the published values (all events)
+
+| metric | GlobalSTD3, light: ours | GlobalSTD3, light: paper | GlobalSTD5, light: ours | GlobalSTD5, light: paper | GlobalSTD5, full: ours | GlobalSTD5, full: paper |
+|---|---|---|---|---|---|---|
+| alarming_precision | 0.054 | 0.054 | 0.061 | 0.061 | 0.077 | 0.077 |
+| EW_precision | 0.006 | 0.006 | 0.061 | 0.061 | 0.051 | 0.052 |
+| EW_recall | 1 | 1 | 1 | 1 | 0.992 | 0.992 |
+| EW_F_0.50 | 0.007 | 0.007 | 0.075 | 0.075 | 0.064 | 0.064 |
+| AFF_precision | 0.739 | 0.74 | 0.935 | 0.935 | 0.904 | 0.904 |
+| AFF_recall | 0.295 | 0.296 | 0.716 | 0.717 | 0.628 | 0.628 |
+| AFF_F_0.50 | 0.568 | 0.569 | 0.881 | 0.881 | 0.831 | 0.831 |
+| ADTQC | 0.997 | 0.997 | 0.997 | 0.997 | 0.993 | 0.993 |
+| after | 0.943 | 0.946 | 0.989 | 0.989 | 0.989 | 0.989 |
+| channel_precision | 0.955 | 0.951 | 0.99 | 0.992 | 0.973 | 0.941 |
+| channel_recall | 0.515 | 0.462 | 0.448 | 0.372 | 0.503 | 0.49 |
+| channel_F0.50 | 0.798 | 0.767 | 0.774 | 0.723 | 0.811 | 0.787 |
+| subsystem_precision | 1 |  | 1 |  | 0.982 | 0.983 |
+| subsystem_recall | 1 |  | 1 |  | 0.944 | 0.951 |
+| subsystem_F0.50 | 1 |  | 1 |  | 0.966 | 0.969 |
+
 ## Mission plan
 
-| period | detector | alarms / channel-day | with the plan | repeated rare events alarmed | with the plan  | alarms with no annotation in the plan | plan on other dates, mean (95 %) | anomalies found | with the plan   | alarms on anomalies | with the plan    |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2000-01 to 2001-09 | Climatology, k=2 | 0.453 | 0.31 | 0.992 | 0.289 | 0.092 | 0.110 (0.088-0.133) | 17 of 25 | 17 | 0.0085 | 0.0122 |
-| 2000-01 to 2001-09 | Climatology, k=3 | 0.205 | 0.091 | 0.983 | 0.243 | 0.097 | 0.111 (0.080-0.148) | 16 of 25 | 16 | 0.0149 | 0.0338 |
-| 2000-01 to 2001-09 | Timestral 5M H1024, k=2 | 0.473 | 0.336 | 0.983 | 0.301 | 0.076 | 0.110 (0.088-0.135) | 16 of 25 | 15 | 0.0087 | 0.0118 |
-| 2000-01 to 2001-09 | Timestral 5M H1024, k=3 | 0.262 | 0.146 | 0.979 | 0.247 | 0.078 | 0.110 (0.083-0.136) | 16 of 25 | 15 | 0.0116 | 0.0201 |
-| 2001-10 to 2003-06 (test) | Climatology, k=2 | 0.6 | 0.376 | 0.994 | 0.146 | 0.098 | 0.110 (0.085-0.136) | 2 of 6 | 2 | 0.0001 | 0.0002 |
-| 2001-10 to 2003-06 (test) | Climatology, k=3 | 0.273 | 0.093 | 0.991 | 0.066 | 0.111 | 0.109 (0.079-0.150) | 2 of 6 | 2 | 0.0002 | 0.0007 |
-| 2001-10 to 2003-06 (test) | Timestral 5M H1024, k=2 | 0.643 | 0.427 | 0.986 | 0.152 | 0.085 | 0.110 (0.090-0.132) | 3 of 6 | 3 | 0.0004 | 0.0005 |
-| 2001-10 to 2003-06 (test) | Timestral 5M H1024, k=3 | 0.33 | 0.15 | 0.986 | 0.072 | 0.082 | 0.110 (0.086-0.136) | 3 of 6 | 3 | 0.0003 | 0.0007 |
+| period | detector | alarms / channel-day | with the plan | repeated rare events alarmed | with the plan  | alarms with no annotation in the plan | same alarms on other dates, mean | central 95 % of the dates (not a CI) | dates with as many or more | anomalies found | with the plan   | alarms on anomalies | with the plan    |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2000-01 to 2001-09 | Climatology, k=2 | 0.453 | 0.31 | 0.992 | 0.289 | 0.092 | 0.099 | 0.086-0.114 | 0.834 | 17 of 25 | 17 | 0.0085 | 0.0122 |
+| 2000-01 to 2001-09 | Climatology, k=3 | 0.205 | 0.091 | 0.983 | 0.243 | 0.097 | 0.1 | 0.077-0.126 | 0.578 | 16 of 25 | 16 | 0.0149 | 0.0338 |
+| 2000-01 to 2001-09 | Timestral 5M H1024, k=2 | 0.473 | 0.336 | 0.983 | 0.301 | 0.076 | 0.097 | 0.086-0.110 | 1 | 16 of 25 | 15 | 0.0087 | 0.0118 |
+| 2000-01 to 2001-09 | Timestral 5M H1024, k=3 | 0.262 | 0.146 | 0.979 | 0.247 | 0.078 | 0.096 | 0.081-0.114 | 0.99 | 16 of 25 | 15 | 0.0116 | 0.0201 |
+| 2001-10 to 2003-06 (test) | Climatology, k=2 | 0.6 | 0.376 | 0.994 | 0.146 | 0.098 | 0.122 | 0.108-0.140 | 1 | 2 of 6 | 2 | 0.0001 | 0.0002 |
+| 2001-10 to 2003-06 (test) | Climatology, k=3 | 0.273 | 0.093 | 0.991 | 0.066 | 0.111 | 0.121 | 0.096-0.149 | 0.749 | 2 of 6 | 2 | 0.0002 | 0.0007 |
+| 2001-10 to 2003-06 (test) | Timestral 5M H1024, k=2 | 0.643 | 0.427 | 0.986 | 0.152 | 0.085 | 0.122 | 0.111-0.133 | 1 | 3 of 6 | 3 | 0.0004 | 0.0005 |
+| 2001-10 to 2003-06 (test) | Timestral 5M H1024, k=3 | 0.33 | 0.15 | 0.986 | 0.072 | 0.082 | 0.123 | 0.107-0.139 | 1 | 3 of 6 | 3 | 0.0003 | 0.0007 |
 
 ## Events that the paper lists as hard: channels with an alarm
 

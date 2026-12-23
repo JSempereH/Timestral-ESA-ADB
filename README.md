@@ -21,7 +21,7 @@ Results, figures and the recommendation: [`REPORT.md`](REPORT.md). All numeric t
 - **Subtle persistent changes (E4): competitive on large changes, not better overall.** The residual of a rolling forecast
   fails because the forecaster absorbs the change within days. Forecasts made 1-7 days ahead (0.74-0.83) and the embedding drift (0.67)
   are close to a PCA fitted once (0.74-0.79) on large level/ramp changes; over all changes the PCA detects more, almost for free.
-  Nothing detects small changes reliably. A noise-robust DMD does not beat that PCA either (`REPORT.md` §7.10).
+  Nothing detects small changes reliably. A noise-robust DMD ties with that PCA at best, when both score the whole window (`REPORT.md` §7.10).
 - **Drifts over weeks need another tool.** A Mann-Kendall trend test on daily medians detects twice as many slow ramps as the fixed PCA
   (0.30 against 0.15 in 60 days, `REPORT.md` §7.12); most are still missed, because many channels wander by themselves.
 - **Past events help as a hint, not as a verdict.** The right class is among the three most similar past alarms in 0.70 of the cases per class (0.20 for the three most common classes), but no threshold
@@ -91,7 +91,7 @@ within 5e-4 standard deviations for the ones produced on a second machine. One c
 readable but all NaN) was regenerated. Two bugs in the E4 change scoring were fixed and the affected detectors rescored
 (see the correction note in `REPORT.md` section 7). A readable file is not necessarily a good one: check for NaN too.
 
-The DMD study runs with `scripts/bench_change_dmd.py run` and then `report` (~4 h with 7 workers; PyDMD). The context
+The DMD study runs with `scripts/bench_change_dmd.py run` and then `report` (~4 h with 7 workers; PyDMD); `scripts/bench_change_dmd_pca.py run` and `report` (~3 min) compare it with the PCA under the same score. The context
 given with each alarm is measured afterwards with `scripts/explain_change.py` (`REPORT.md` §7.11).
 Slow drifts: `scripts/bench_change_slow.py build`, `run`, `peers` and `report` (~45 min).
 ATHMoS-like monitor and trends of daily descriptors: `scripts/bench_change_athmos.py run` and `report` (several hours; needs `bench_patterns.py prepare`).
@@ -102,7 +102,7 @@ Unattended monitor over the whole mission: `scripts/run_monitor.py prepare`, `ru
 Discounting the normal movement of each channel: `scripts/bench_change_context.py build`, `run` and `report` (~20 min).
 Effect of the split between calibration and test: `scripts/audit_checks.py` (~1 min; `REPORT.md` §7.18).
 Official ESA-ADB protocol and the mission plan: `scripts/bench_esa_adb.py alarms` (~15 min), `score` (~30 min), `plan` and `report` (`REPORT.md` §6.1).
-References of several ages, Timestral ensemble and ageing PCA: `scripts/bench_change_ages.py pilot`, `timestral` (~25 min), `pca`, `cost` and `report` (`REPORT.md` §7.19).
+References of several ages, Timestral ensemble and ageing PCA: `scripts/bench_change_ages.py pilot`, `timestral` (~25 min), `naive`, `pca`, `frozen`, `cost` and `report` (`REPORT.md` §7.19).
 Time and memory of every method: `scripts/bench_profile.py run` (~10 min, on an idle machine; `REPORT.md` §3.1, `results/profile.md`).
 The E4 baselines need extra packages that are not in the lock file (see `scripts/bench_change_baselines.py`).
 

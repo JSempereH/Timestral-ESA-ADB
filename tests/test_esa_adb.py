@@ -45,3 +45,25 @@ def test_steps_keep_the_alarm_time():
     y = be.steps(ALARMS, A, A + 100 * H)
     on = sum((y[i + 1, 0] - y[i, 0]).total_seconds() for i in range(len(y) - 1) if y[i, 1])
     assert np.isclose(on, (ALARMS[:, 1] - ALARMS[:, 0]).sum())
+
+
+def test_invalid_segments_are_not_events():
+    e = table(be.Rows)
+    bad = pd.concat([e, e.iloc[[2]].assign(ID="gap", Category="communication gap", StartTime=be.stamp([95 * H + A]), EndTime=be.stamp([96 * H + A]))], ignore_index=True)
+    y = be.steps(ALARMS, A, A + 100 * H)
+    recall = lambda d, sel: ESAScores(0.5, sel).score(be.Rows(d).drop(columns="Channel"), y.copy())["EW_recall"]  # noqa: E731
+    assert np.isclose(recall(bad, {"Category": be.EVENTS}), 2 / 3) and np.isclose(recall(bad, None), 2 / 4)
+    assert recall(e, {"Category": be.EVENTS}) == recall(e, None)                    # Mission 2 has only these two categories
+
+
+def test_only_rare_events_of_a_known_class_repeat():
+    e = pd.DataFrame([("a", "k", "anomaly", 1), ("b", "k", "rare event", 2), ("c", "k", "rare event", 3), ("d", None, "rare event", 4), ("e", None, "rare event", 5),
+                      ("f", "unknown", "rare event", 6), ("g", "unknown", "rare event", 7)], columns=["ID", "Class", "Category", "first"])
+    assert be.repeated(e) == {"c"}
+
+
+def test_moved_plan_keeps_the_hour_of_the_day():
+    day = np.arange(100) * 86400.0
+    plan = np.stack([day + 10 * H, day + 11 * H], 1)                                # one operation a day at 10 h
+    assert (be.moved_plan(day + 10.5 * H, plan, 0, 100 * 86400) == 1).all()
+    assert (be.moved_plan(day + 15 * H, plan, 0, 100 * 86400) == 0).all()

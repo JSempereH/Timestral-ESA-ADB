@@ -67,7 +67,7 @@ detector: it does not beat a trivial adaptive limit check.**
    - **Refitting often on the latest data teaches the drift to the model;** leaving out the latest 30-60 days avoids it (§7.12).
    - **The operator can be told "the most similar past case is...", not "this has already happened"** (§7.13). 
    - **Discounting the movement explained by telecommands and auxiliary channels** gains little (+0.04, 95 % CI -0.04 to +0.10, §7.17).
-   - **An ensemble of Timestral forecasts issued 1, 7, 30 and 60 days before does not beat the trend test** (0.25 against 0.28), and repeating the last value does as well as Timestral (§7.19).
+   - **An ensemble of Timestral forecasts issued 1, 7, 30 and 60 days before does not beat the trend test** (0.25 against 0.28), and a naive forecaster does as well as Timestral (§7.19).
    - **An audit of the validation** (§7.18) found leaks between calibration and test. The main conclusions hold with a stricter split; two were toned down.
    - **As a whole and without people, the proposed system fails** (§7.16): an incident is open 98 % of the time. The trend tests alone give about 5 incidents a month
      and see 0.22 of the slow drifts.
@@ -477,7 +477,11 @@ The ESA-ADB paper (`papers/ESA-ADB.pdf`) was written with spacecraft operators a
 subsystem, then the channels, (3) one alarm per event, (4) timing, where late is better than too early, (5) the exact range. The two E3 detectors were scored with its official code, on
 its test half (from 2001-10-01) and its two channel sets. Script: `scripts/bench_esa_adb.py`; tables: `results/esa_adb/tables.md`.
 
-**The pipeline reproduces the paper.** Our GlobalSTD5 gives F0.5 0.064 on the full set and 0.075 on the lightweight one; the paper gives 0.064 and 0.075.
+**The control reproduces the paper, except for the channels.** GlobalSTD with the authors' preparation (18-s grid) was compared on every published metric in three cases: 3 sigma on the lightweight set and 5 sigma on both.
+- Event-wise, alarming precision, timing and affiliation differ by at most 0.003, and subsystems by at most 0.007.
+- **Channel recall is higher here** (0.45 against 0.37 on the lightweight set, 0.50 against 0.49 on the full one), and so is channel F0.5, by 0.02-0.05. Neither the preparation nor the way of matching intervals explains it.
+- So the channel row below favours us by an unknown amount. The control checks the data, the labels and the metrics, not the other algorithms of the paper, whose figures are copied. Our detectors read the native samples, not the 18-s grid.
+- "All events" means anomalies and rare events, as in the official code. Mission 2 has no communication gap or invalid segment.
 
 | Event-wise F0.5, all events | Full set (47 channels) | Lightweight set (11) |
 |---|---|---|
@@ -490,7 +494,7 @@ its test half (from 2001-10-01) and its two channel sets. Script: `scripts/bench
 | Other priorities, full set, k=3 | Climatology | Timestral 5M | Best of the paper |
 |---|---|---|---|
 | Subsystems, F0.5 | 0.947 | 0.931 | 0.969 |
-| Channels, F0.5 | 0.910 | 0.898 | 0.791 |
+| Channels, F0.5 (not reproduced exactly, see above) | 0.910 | 0.898 | 0.791 |
 | One alarm per event (alarming precision) | 0.70 | 0.69 | 0.79 |
 | Timing (ADTQC) | 0.96 | 0.93 | 0.99 |
 | Anomalies only: F0.5 / found (of 6) | 0.003 / 5 | 0.002 / 6 | 0.001 / 6 |
@@ -512,7 +516,8 @@ an operation of up to 3 days (10 min of tolerance) is counted as explained. Test
 | Anomalies found on their own channels (of 6) | 2 | 2 | 3 | 3 |
 
 - **It does what the operators ask for**, that a known rare event does not alarm again, and what similarity to past alarms could not do safely (§7.13).
-- **It only explains events that are already annotated.** Of the alarms without annotation, 11 % (climatology) and 8 % (Timestral) fall in the plan, against 11 % with the plan moved to other dates. And the
+- **It only explains events that are already annotated.** Of the alarms without annotation, 11 % (climatology) and 8 % (Timestral) fall in the plan, against 12 % for the same alarms moved to other dates of the same
+  period at the same hour (75 % and all of the dates give as much or more; a comparison with chance, not a confidence interval). And the
   annotations were made partly from this plan, so the benefit is somewhat circular.
 - **It must inform, not silence:** 13 of the 31 anomalies overlap an operation (long phases included), and in 2000-2001 Timestral loses one of 16. The operator card now shows it.
 - The hard anomaly `id_631` alarms in 5 of its 8 channels with Timestral at k=2 and in none with the climatology. Nobody sees `id_644`, visible only by comparing two channels.
@@ -753,7 +758,21 @@ works in arXiv 2404.12396) and bagging, all from PyDMD's BOP-DMD. Script: `scrip
 | PCA, fixed bank 26 d, 1 h | 0.74 | 0.37 | 0.38 | 0.33 | 0.37 | 0.043 |
 | PCA, fixed bank 7 d, 1 h | 0.79 | 0.41 | 0.45 | 0.38 | 0.44 | 0.079 |
 
-- **DMD does not beat the fixed PCA.** At 1 h it is clearly below PCA 26 d on the test hosts (-0.11, 95 % CI -0.19 to -0.02); at 5 min no
+- **Most of the gap with the PCA comes from the score, not from DMD** (correction of 2026-12-23). The PCA scores the 24 values of the window together; these DMD detectors score only the error of
+  the newest one. With both scores for both models (same hosts and rules, 1 h, mean over all changes; `scripts/bench_change_dmd_pca.py`, `results/change/dmd_pca/tables.md`):
+
+  | Model | Newest value only | Whole 24-h window |
+  |---|---|---|
+  | PCA, 5 components | 0.19 | **0.33** |
+  | DMD, up to 20 modes, 24 h ahead or subspace | 0.22 | **0.31** |
+  | DMD, up to 5 modes, 24 h ahead or subspace | 0.25 | **0.30** |
+
+  - With the whole window no difference is shown between DMD and PCA (-0.01, 95 % CI -0.04 to +0.02). With the newest value only, the PCA falls by 0.11 (CI 0.06 to 0.18).
+  - The implementation shows no fault: 24 h ahead DMD detects as much as the best linear forecast from the same lags (-0.01, CI -0.04 to +0.03). Its forecasts are somewhat worse (median error +7 % 24 h
+    ahead, +23 % 1 h ahead), as expected from a few oscillations that can only persist or decay.
+  - Forecasting the whole window 24 h ahead reaches 0.32 (0.39 on the test hosts, against 0.37 for the PCA) but with twice the false alarms (0.09 against 0.04), so it proves no gain.
+  - This was done after seeing the results, at 1 h only. The advice does not change: DMD ties with the PCA at best, and is slower and more complex.
+- **As first tested, DMD does not beat the fixed PCA.** At 1 h it is clearly below PCA 26 d on the test hosts (-0.11, 95 % CI -0.19 to -0.02); at 5 min no
   difference is shown (-0.05, CI -0.15 to +0.06). The 5 min version does beat the short AR (+0.12, CI +0.03 to +0.20).
 - **The window matters less than its noise.** Averaged over the configurations fitted once, forecasts a day or more ahead and the free run detect
   0.77-0.84 of the large changes, against 0.65-0.73 for one step or 1 h ahead. 26 training days are slightly better than 7 or 60.
@@ -1059,7 +1078,7 @@ An external audit (2026-12-23) raised eight points. Each was checked against the
 - **What a better split cannot fix:** every experiment uses the same mission and overlapping dates, and many methods were compared on it. The method has to be frozen and
   tested once on Mission 1.
 
-### 7.19 References of several ages: a Timestral ensemble, and how long a PCA lasts
+### 7.19 References of several ages: a Timestral ensemble, and whether a PCA ages
 Same 141 windows, ramps and strict rule as §7.12, with the stricter split of §7.18, target 1 / 100 d. The primary variant and the decision rule were fixed before the results. Script:
 `scripts/bench_change_ages.py`; tables: `results/change/ages/tables.md`.
 
@@ -1074,7 +1093,8 @@ day-to-day changes) and daily steps cost 12 times less CPU. Daily was chosen.
 |---|---|---|---|---|---|---|
 | **Mann-Kendall, 28 daily medians** | **0.28** | 0.23 | 0.29 | 0.31 | 0.26 | |
 | **Ensemble, 1+7+30+60 d (primary)** | 0.25 | 0.18 | 0.27 | 0.30 | 0.28 | -0.03 (-0.10 to +0.05) |
-| Same ensemble, last value instead of Timestral | 0.25 | 0.16 | 0.28 | 0.32 | 0.28 | -0.02 (-0.09 to +0.06) |
+| Same ensemble with `NaiveEmpirical` instead of Timestral | 0.25 | 0.16 | 0.28 | 0.32 | 0.28 | -0.02 (-0.09 to +0.06) |
+| Exploratory: same ensemble, exactly the last value | 0.27 | 0.18 | 0.30 | 0.33 | 0.29 | 0.00 (-0.08 to +0.08) |
 | Timestral, 1 d ahead | 0.16 | 0.10 | 0.17 | 0.22 | 0.25 | -0.11 (-0.21 to -0.02) |
 | Timestral, 7 d ahead | 0.19 | 0.13 | 0.20 | 0.24 | 0.25 | -0.09 (-0.19 to 0.00) |
 | Timestral, 30 d ahead | 0.26 | 0.18 | 0.27 | 0.33 | 0.32 | -0.02 (-0.10 to +0.05) |
@@ -1087,11 +1107,12 @@ day-to-day changes) and daily steps cost 12 times less CPU. Daily was chosen.
 
 - **The ensemble is discarded.** It does not beat Mann-Kendall, and no exploratory variant does.
 - **The idea is right, the model is not what makes it work.** Old forecasts see slow drifts better than recent ones (0.27 at 60 days against 0.16 at 1 day), because a recent forecast has already learned the
-  drift. But repeating the last value instead of asking Timestral gives the same ensemble (difference 0.00, CI -0.06 to +0.04).
+  drift. But `NaiveEmpirical` (last value plus the quantiles of the past changes at each horizon, §2) gives the same ensemble (difference 0.00, CI -0.06 to +0.04), and exactly
+  the last value with the same spread finds 0.27 (exploratory, added after an external audit)
 - That agrees with the pilot: Timestral forecasts the daily level better than the last value 1 day ahead, and worse 7, 30 and 60 days ahead (median of eight channels).
 - **Combining ages adds nothing** to the 60-day forecast alone.
 - At the looser target of 1 / 30 d the ensemble finds 0.21 against 0.25, with 0.84 false alarms per 30 days against 0.39. There
-  the last-value ensemble is slightly better than the Timestral one (0.26 against 0.21, difference 0.05, CI 0.00 to 0.11).
+  the `NaiveEmpirical` ensemble is slightly better than the Timestral one (0.26 against 0.21, difference 0.05, CI 0.00 to 0.11).
 - All methods stop near 0.28. Methods this different reaching the same ceiling points again at the wander of the channels (§7.12), not at the detector.
 
 | Cost, one thread | CPU ms per channel-day | 47 channels, one day | Peak RAM of the process |
@@ -1100,7 +1121,7 @@ day-to-day changes) and daily steps cost 12 times less CPU. Daily was chosen.
 | PCA, even if refitted every day | 3.1 | 0.14 s | 257 MB |
 | Timestral 5M, four ages (one forecast a day) | 21 | 1.0 s | 494 MB |
 
-**Part 2: how long does a PCA last?** 24-h windows, 26 days of data, fitted 1 to 24 months before the 61 days that set the threshold (so it is two months older when the drift starts). Only 61 of the 141 windows have
+**Part 2: does the model age, with a recent threshold?** 24-h windows, 26 days of data, fitted 1 to 24 months before the 61 days that set the threshold (so it is two months older when the drift starts). Only 61 of the 141 windows have
 24 months of history; every row uses those same windows, from 45 channels in 27 groups.
 
 | PCA | Drifts found (95 % CI) | FA / 30 d | Against the one just fitted (95 % CI) | FA / 30 d at the channel's own threshold (95 % CI) |
@@ -1116,14 +1137,32 @@ day-to-day changes) and daily steps cost 12 times less CPU. Daily was chosen.
 | Refitted every 28 d, latest 60 d left out | 0.06 (0.00 to 0.14) | 0.42 | +0.03 (-0.03 to +0.08) | 9.3 (4.5 to 18.5) |
 | Mann-Kendall, same windows | **0.20** (0.08 to 0.34) | 0.24 | +0.17 (+0.07 to +0.29) | 0.4 (0.3 to 0.6) |
 
-- **No ageing can be seen up to 24 months, but the test can barely show it:** a PCA just fitted already finds almost none of these drifts, so there is little to lose. No expiry date can be given.
+- **No ageing can be seen up to 24 months, but the test can barely show it:** a PCA just fitted already finds almost none of these drifts, so there is little to lose. This does not measure a useful life:
+  the threshold is always recent, the false-alarm rate changes from row to row (0.29 to 0.95), and the 20-33 % of windows without a silent threshold count as misses in the detection and as silent in the common margin.
 - **The one sign of ageing is not consistent.** With 12 months of history (109 windows) a PCA of 12 months finds 0.03 against 0.17 just fitted (-0.14, CI -0.28 to 0.00). One fitted at the start of the mission, at least
   as old in every window, finds 0.15; and at 1 / 30 d the loss disappears (0.15 against 0.14).
-- **This is an old PCA with a recent threshold.** Every PCA here, however old, sets its threshold on the 61 days before the drift; an old PCA that also keeps its old threshold was not tested. With the recent threshold alone (last column, added after seeing the other results), an old PCA does
+- **This is an old PCA with a recent threshold.** Every PCA here, however old, sets its threshold on the 61 days before the drift; part 3 also freezes the threshold. With the recent threshold alone (last column, added after seeing the other results), an old PCA does
   not raise more false alarms than a new one.
 - **Refitting without the latest 60 days brings no gain,** and with the threshold of the channel alone it raises about twice as many alarms (the intervals overlap).
 - In 20-33 % of the windows no threshold is silent. For slow drifts, a PCA of any age is worse than Mann-Kendall.
 - Not measured: the ageing of the PCA on changes of a few days, where it is the best detector (§7.3).
+
+**Part 3: and if nothing is touched again?** Added after an external audit. Model and threshold are both set 0 to 24 months before and left alone, without the common margin. False alarms are now the outcome. Same 61 windows;
+differences use only the windows with a threshold on both dates. Mann-Kendall has no model, so only its threshold ages.
+
+| Months since set up | PCA: windows with a threshold | PCA: FA / 30 d in them | Against just set up (95 % CI) | Mann-Kendall: FA / 30 d | Against just set up (95 % CI) |
+|---|---|---|---|---|---|
+| 0 | 43 of 61 | 4.4 | | 0.39 | |
+| 1 | 41 | 7.7 | +2.1 (-0.5 to +6.2) | 0.43 | +0.04 (-0.09 to +0.21) |
+| 3 | 45 | 4.7 | -1.6 (-5.3 to +0.7) | 0.30 | -0.09 (-0.28 to +0.13) |
+| 6 | 40 | 9.1 | +5.9 (-3.1 to +12.7) | 1.07 | +0.67 (-0.07 to +2.09) |
+| 12 | 50 | 10.0 | +3.0 (-4.1 to +9.6) | 0.48 | +0.08 (-0.23 to +0.64) |
+| 24 | 44 | 1.9 | -2.3 (-6.8 to +0.1) | 0.39 | 0.00 (-0.18 to +0.27) |
+
+- **The PCA is not usable from the first day, so it has no useful life to measure** on slow drifts: 3 to 4 false alarms per 30 days just set up and about 30 % of windows without a threshold.
+- **No steady ageing appears,** but the intervals are so wide that a doubling of the false alarms cannot be ruled out. With 109 windows and 12 months the only clear difference is at 1 month (+1.8, CI +0.3 to +4.4), which later
+  ages do not confirm.
+- **The threshold of Mann-Kendall holds for 24 months** without a measurable change, neither in false alarms nor in drifts found (+0.04, CI -0.06 to +0.11).
 
 ## 8. Recommended workflow (if adopted)
 

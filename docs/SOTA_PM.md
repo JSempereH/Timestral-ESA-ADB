@@ -261,7 +261,8 @@ PCA and AR at 5 min, to see whether the CNN's advantage (variance and wandering 
   were needed (start, rank, conditioning, and a bug in version 2025.8.1 that breaks bagging with an odd number of modes).
 
 **Measured in E4:** `REPORT.md` section 7.10 and `results/change/dmd/tables.md`. A noise-robust DMD fitted once is a usable linear baseline: it
-matches the best detectors on large slow changes and beats the short AR, but at 1 h it is clearly below the fixed PCA. Remaining useful life was not tested.
+matches the best detectors on large slow changes and beats the short AR, but at 1 h it is clearly below the fixed PCA when it scores
+only the newest value. When both score the whole window they tie (`results/change/dmd_pca/tables.md`). Remaining useful life was not tested.
 
 ## 11. Are the models of `tsai` worth trying? (2026-12-22)
 `tsai` (github.com/timeseriesAI/tsai, v1.0.1, Apache-2.0) is a PyTorch/fastai library [README, changelog and package metadata read; nothing

@@ -11,10 +11,15 @@ drift included. One forecast per day serves the four ages.
     z       (value - median) / (interquartile range / 1.349) of the forecast at its own horizon, clipped to +-5 so that no age decides alone
     ages    PRIMARY, fixed in advance: mean of the z of the four ages, one CUSUM, one threshold. An age without 30 days of earlier data is left out of the mean
     others  exploratory: each age alone; the z furthest from zero; old minus recent (mean z of 30 and 60 d minus mean z of 1 and 7 d); forecast gap (forecast of
-            1 day before minus that of 60 days before, over the uncertainty of the latter); and the primary one with a naive forecaster (last value) instead of Timestral
+            1 day before minus that of 60 days before, over the uncertainty of the latter); and the primary one with NaiveEmpirical instead of Timestral (last value plus
+            the quantiles of the past h-day changes, median included), or with exactly the last value and the same spread
 
 PART 2, PCA of 24-h windows fitted once on 26 days that ended 1, 3, 6, 12 or 24 months before the calibration of the threshold (which takes the 61 days before the
 drift), on the first 26 days of the mission, or refitted every 7 or 28 days without the latest 60 days. Always compared on the same windows.
+
+PART 3 (added on 2026-12-23 after an external audit). In part 2 the threshold is always recent. Here the model and its threshold are both set 0 to 24 months before and
+never touched again, without the common margin, which for the PCA often falls outside the grid of thresholds. False alarms are an outcome, not a target. Windows where no threshold was silent are counted
+apart, and differences use only the windows with a threshold on both dates. Mann-Kendall has no model: only its threshold ages.
 
 Recommended only if the primary beats Mann-Kendall with a 95 % interval that excludes 0 and similar false alarms. No label is used, except to leave labelled
 anomalies out of the windows.
@@ -30,7 +35,7 @@ anomalies out of the windows.
 
 ## Part 1, all windows: 141 of 47 channels, target 1/30d
 
-| detector | drifts found | 0.02 sigma/d | 0.05 sigma/d | 0.1 sigma/d | FA / 30 d | minus Mann-Kendall | minus naive | windows without a threshold |
+| detector | drifts found | 0.02 sigma/d | 0.05 sigma/d | 0.1 sigma/d | FA / 30 d | minus Mann-Kendall | minus NaiveEmpirical | windows without a threshold |
 |---|---|---|---|---|---|---|---|---|
 | Timestral, ages 1+7+30+60 d (primary) | 0.21 | 0.17 | 0.22 | 0.24 | 0.84 | -0.04 [-0.12, +0.02] | -0.05 [-0.11, -0.00] | 0 |
 | Timestral, furthest age | 0.19 | 0.15 | 0.2 | 0.23 | 0.68 | -0.06 [-0.15, +0.02] | -0.07 [-0.14, -0.01] | 0 |
@@ -40,14 +45,15 @@ anomalies out of the windows.
 | Timestral, 7 d ahead | 0.16 | 0.12 | 0.17 | 0.2 | 0.64 | -0.09 [-0.20, +0.00] | -0.10 [-0.17, -0.05] | 0 |
 | Timestral, 30 d ahead | 0.19 | 0.15 | 0.21 | 0.22 | 0.97 | -0.06 [-0.14, +0.01] | -0.07 [-0.15, -0.01] | 0 |
 | Timestral, 60 d ahead | 0.23 | 0.19 | 0.24 | 0.27 | 0.87 | -0.02 [-0.10, +0.05] | -0.02 [-0.10, +0.03] | 0 |
-| Naive forecaster, ages 1+7+30+60 d | 0.26 | 0.2 | 0.27 | 0.31 | 0.61 | +0.01 [-0.07, +0.09] | +0.00 [+0.00, +0.00] | 0 |
+| NaiveEmpirical, ages 1+7+30+60 d | 0.26 | 0.2 | 0.27 | 0.31 | 0.61 | +0.01 [-0.07, +0.09] | +0.00 [+0.00, +0.00] | 0 |
+| Last value alone, ages 1+7+30+60 d | 0.26 | 0.2 | 0.28 | 0.31 | 0.61 | +0.01 [-0.06, +0.10] | +0.01 [-0.01, +0.03] | 0 |
 | mann-kendall28 (1 h) | 0.25 | 0.22 | 0.26 | 0.28 | 0.39 | +0.00 [+0.00, +0.00] | -0.01 [-0.09, +0.07] | 0 |
 | profile-fixed26 | 0.2 | 0.15 | 0.2 | 0.24 | 0.87 | -0.06 [-0.16, +0.04] | -0.06 [-0.14, -0.01] | 0.03 |
 | pca-fixed26 | 0.14 | 0.06 | 0.16 | 0.2 | 0.96 | -0.11 [-0.24, -0.04] | -0.12 [-0.26, -0.04] | 0.25 |
 
 ## Part 1, all windows: 141 of 47 channels, target 1/100d
 
-| detector | drifts found | 0.02 sigma/d | 0.05 sigma/d | 0.1 sigma/d | FA / 30 d | minus Mann-Kendall | minus naive | windows without a threshold |
+| detector | drifts found | 0.02 sigma/d | 0.05 sigma/d | 0.1 sigma/d | FA / 30 d | minus Mann-Kendall | minus NaiveEmpirical | windows without a threshold |
 |---|---|---|---|---|---|---|---|---|
 | Timestral, ages 1+7+30+60 d (primary) | 0.25 | 0.18 | 0.27 | 0.3 | 0.28 | -0.03 [-0.10, +0.05] | -0.00 [-0.06, +0.04] | 0 |
 | Timestral, furthest age | 0.27 | 0.19 | 0.28 | 0.32 | 0.27 | -0.01 [-0.08, +0.06] | +0.01 [-0.05, +0.06] | 0 |
@@ -57,14 +63,15 @@ anomalies out of the windows.
 | Timestral, 7 d ahead | 0.19 | 0.13 | 0.2 | 0.24 | 0.25 | -0.09 [-0.19, +0.00] | -0.06 [-0.15, +0.00] | 0 |
 | Timestral, 30 d ahead | 0.26 | 0.18 | 0.27 | 0.33 | 0.32 | -0.02 [-0.10, +0.05] | +0.01 [-0.08, +0.07] | 0 |
 | Timestral, 60 d ahead | 0.27 | 0.21 | 0.28 | 0.31 | 0.29 | -0.01 [-0.07, +0.05] | +0.01 [-0.04, +0.05] | 0 |
-| Naive forecaster, ages 1+7+30+60 d | 0.25 | 0.16 | 0.28 | 0.32 | 0.28 | -0.02 [-0.09, +0.06] | +0.00 [+0.00, +0.00] | 0 |
+| NaiveEmpirical, ages 1+7+30+60 d | 0.25 | 0.16 | 0.28 | 0.32 | 0.28 | -0.02 [-0.09, +0.06] | +0.00 [+0.00, +0.00] | 0 |
+| Last value alone, ages 1+7+30+60 d | 0.27 | 0.18 | 0.3 | 0.33 | 0.29 | -0.00 [-0.08, +0.08] | +0.02 [-0.00, +0.05] | 0 |
 | mann-kendall28 (1 h) | 0.28 | 0.23 | 0.29 | 0.31 | 0.26 | +0.00 [+0.00, +0.00] | +0.02 [-0.06, +0.09] | 0 |
 | profile-fixed26 | 0.23 | 0.11 | 0.27 | 0.31 | 0.26 | -0.05 [-0.12, +0.01] | -0.02 [-0.09, +0.02] | 0.03 |
 | pca-fixed26 | 0.15 | 0.07 | 0.15 | 0.22 | 0.33 | -0.13 [-0.26, -0.05] | -0.11 [-0.26, -0.01] | 0.25 |
 
 ## Part 1, windows where the four ages exist during the whole calibration: 139 of 47 channels, target 1/30d
 
-| detector | drifts found | 0.02 sigma/d | 0.05 sigma/d | 0.1 sigma/d | FA / 30 d | minus Mann-Kendall | minus naive | windows without a threshold |
+| detector | drifts found | 0.02 sigma/d | 0.05 sigma/d | 0.1 sigma/d | FA / 30 d | minus Mann-Kendall | minus NaiveEmpirical | windows without a threshold |
 |---|---|---|---|---|---|---|---|---|
 | Timestral, ages 1+7+30+60 d (primary) | 0.21 | 0.17 | 0.22 | 0.24 | 0.85 | -0.04 [-0.12, +0.02] | -0.05 [-0.11, -0.00] | 0 |
 | Timestral, furthest age | 0.2 | 0.15 | 0.2 | 0.23 | 0.69 | -0.06 [-0.15, +0.02] | -0.07 [-0.14, -0.01] | 0 |
@@ -74,14 +81,15 @@ anomalies out of the windows.
 | Timestral, 7 d ahead | 0.16 | 0.12 | 0.17 | 0.2 | 0.65 | -0.09 [-0.20, +0.00] | -0.10 [-0.17, -0.05] | 0 |
 | Timestral, 30 d ahead | 0.2 | 0.15 | 0.21 | 0.23 | 0.98 | -0.06 [-0.14, +0.01] | -0.07 [-0.15, -0.01] | 0 |
 | Timestral, 60 d ahead | 0.24 | 0.19 | 0.25 | 0.27 | 0.87 | -0.02 [-0.10, +0.05] | -0.03 [-0.10, +0.03] | 0 |
-| Naive forecaster, ages 1+7+30+60 d | 0.26 | 0.2 | 0.28 | 0.31 | 0.62 | +0.01 [-0.07, +0.09] | +0.00 [+0.00, +0.00] | 0 |
+| NaiveEmpirical, ages 1+7+30+60 d | 0.26 | 0.2 | 0.28 | 0.31 | 0.62 | +0.01 [-0.07, +0.09] | +0.00 [+0.00, +0.00] | 0 |
+| Last value alone, ages 1+7+30+60 d | 0.27 | 0.21 | 0.29 | 0.31 | 0.62 | +0.01 [-0.06, +0.10] | +0.01 [-0.01, +0.03] | 0 |
 | mann-kendall28 (1 h) | 0.26 | 0.23 | 0.26 | 0.28 | 0.38 | +0.00 [+0.00, +0.00] | -0.01 [-0.09, +0.07] | 0 |
 | profile-fixed26 | 0.2 | 0.15 | 0.21 | 0.24 | 0.88 | -0.06 [-0.16, +0.04] | -0.06 [-0.14, -0.01] | 0.03 |
 | pca-fixed26 | 0.14 | 0.06 | 0.16 | 0.2 | 0.97 | -0.11 [-0.24, -0.04] | -0.12 [-0.26, -0.04] | 0.24 |
 
 ## Part 1, windows where the four ages exist during the whole calibration: 139 of 47 channels, target 1/100d
 
-| detector | drifts found | 0.02 sigma/d | 0.05 sigma/d | 0.1 sigma/d | FA / 30 d | minus Mann-Kendall | minus naive | windows without a threshold |
+| detector | drifts found | 0.02 sigma/d | 0.05 sigma/d | 0.1 sigma/d | FA / 30 d | minus Mann-Kendall | minus NaiveEmpirical | windows without a threshold |
 |---|---|---|---|---|---|---|---|---|
 | Timestral, ages 1+7+30+60 d (primary) | 0.25 | 0.18 | 0.27 | 0.3 | 0.28 | -0.03 [-0.10, +0.05] | -0.00 [-0.06, +0.04] | 0 |
 | Timestral, furthest age | 0.27 | 0.19 | 0.29 | 0.33 | 0.27 | -0.01 [-0.08, +0.06] | +0.01 [-0.05, +0.06] | 0 |
@@ -91,7 +99,8 @@ anomalies out of the windows.
 | Timestral, 7 d ahead | 0.19 | 0.14 | 0.2 | 0.24 | 0.25 | -0.09 [-0.19, +0.00] | -0.06 [-0.15, +0.00] | 0 |
 | Timestral, 30 d ahead | 0.26 | 0.18 | 0.27 | 0.33 | 0.31 | -0.02 [-0.10, +0.05] | +0.01 [-0.08, +0.07] | 0 |
 | Timestral, 60 d ahead | 0.27 | 0.21 | 0.28 | 0.31 | 0.29 | -0.01 [-0.07, +0.05] | +0.01 [-0.04, +0.05] | 0 |
-| Naive forecaster, ages 1+7+30+60 d | 0.26 | 0.16 | 0.28 | 0.32 | 0.29 | -0.02 [-0.09, +0.06] | +0.00 [+0.00, +0.00] | 0 |
+| NaiveEmpirical, ages 1+7+30+60 d | 0.26 | 0.16 | 0.28 | 0.32 | 0.29 | -0.02 [-0.09, +0.06] | +0.00 [+0.00, +0.00] | 0 |
+| Last value alone, ages 1+7+30+60 d | 0.27 | 0.18 | 0.31 | 0.33 | 0.29 | -0.00 [-0.08, +0.08] | +0.02 [-0.00, +0.05] | 0 |
 | mann-kendall28 (1 h) | 0.28 | 0.23 | 0.29 | 0.31 | 0.26 | +0.00 [+0.00, +0.00] | +0.02 [-0.06, +0.09] | 0 |
 | profile-fixed26 | 0.23 | 0.11 | 0.27 | 0.32 | 0.27 | -0.05 [-0.12, +0.01] | -0.02 [-0.09, +0.02] | 0.03 |
 | pca-fixed26 | 0.15 | 0.07 | 0.15 | 0.22 | 0.33 | -0.13 [-0.26, -0.05] | -0.11 [-0.26, -0.01] | 0.24 |
@@ -212,6 +221,38 @@ Interval of each rate, 27 groups of channels:
 | PCA, refitted every 7 d, latest 60 d left out | 0.15 | 0.09 | 0.13 | 0.22 | 0.23 | -0.02 [-0.05, +0.01] | -0.14 [-0.27, -0.05] | 0.31 |
 | PCA, refitted every 28 d, latest 60 d left out | 0.16 | 0.1 | 0.15 | 0.23 | 0.28 | -0.01 [-0.03, +0.00] | -0.12 [-0.26, -0.03] | 0.28 |
 | mann-kendall28 (1 h) | 0.28 | 0.25 | 0.29 | 0.31 | 0.27 | +0.11 [+0.03, +0.25] | +0.00 [+0.00, +0.00] | 0 |
+
+## Part 3, model and threshold never touched again, 61 windows with 24 months of history, no common margin
+
+| detector | months since set up | windows with a threshold | FA / 30 d in them | FA minus just set up | windows with a false alarm | drifts found | found minus just set up |
+|---|---|---|---|---|---|---|---|
+| PCA | 0 | 43 of 61 | 4.35 | +0.00 [+0.00, +0.00] | 0.6 | 0.13 | +0.00 [+0.00, +0.00] |
+| PCA | 1 | 41 of 61 | 7.68 | +2.07 [-0.50, +6.15] | 0.66 | 0.13 | +0.00 [-0.06, +0.09] |
+| PCA | 3 | 45 of 61 | 4.73 | -1.55 [-5.27, +0.69] | 0.67 | 0.11 | -0.04 [-0.14, +0.08] |
+| PCA | 6 | 40 of 61 | 9.1 | +5.87 [-3.06, +12.70] | 0.75 | 0.08 | -0.09 [-0.25, +0.12] |
+| PCA | 12 | 50 of 61 | 10.03 | +3.00 [-4.06, +9.63] | 0.7 | 0.1 | -0.04 [-0.08, +0.01] |
+| PCA | 24 | 44 of 61 | 1.86 | -2.34 [-6.77, +0.06] | 0.5 | 0.11 | -0.04 [-0.17, +0.10] |
+| Mann-Kendall | 0 | 61 of 61 | 0.39 | +0.00 [+0.00, +0.00] | 0.51 | 0.19 | +0.00 [+0.00, +0.00] |
+| Mann-Kendall | 1 | 61 of 61 | 0.43 | +0.04 [-0.09, +0.21] | 0.54 | 0.18 | -0.02 [-0.08, +0.05] |
+| Mann-Kendall | 3 | 61 of 61 | 0.3 | -0.09 [-0.28, +0.13] | 0.39 | 0.27 | +0.08 [-0.01, +0.16] |
+| Mann-Kendall | 6 | 61 of 61 | 1.07 | +0.67 [-0.07, +2.09] | 0.38 | 0.26 | +0.06 [-0.02, +0.15] |
+| Mann-Kendall | 12 | 61 of 61 | 0.48 | +0.08 [-0.23, +0.64] | 0.39 | 0.27 | +0.07 [-0.03, +0.19] |
+| Mann-Kendall | 24 | 61 of 61 | 0.39 | +0.00 [-0.18, +0.27] | 0.44 | 0.23 | +0.04 [-0.06, +0.11] |
+
+## Part 3, model and threshold never touched again, 109 windows with 12 months of history, no common margin
+
+| detector | months since set up | windows with a threshold | FA / 30 d in them | FA minus just set up | windows with a false alarm | drifts found | found minus just set up |
+|---|---|---|---|---|---|---|---|
+| PCA | 0 | 84 of 109 | 3.18 | +0.00 [+0.00, +0.00] | 0.63 | 0.12 | +0.00 [+0.00, +0.00] |
+| PCA | 1 | 76 of 109 | 5.73 | +1.75 [+0.27, +4.36] | 0.62 | 0.13 | +0.02 [-0.03, +0.08] |
+| PCA | 3 | 85 of 109 | 5.05 | +0.85 [-2.50, +3.75] | 0.62 | 0.13 | +0.01 [-0.11, +0.12] |
+| PCA | 6 | 79 of 109 | 6.94 | +3.52 [-0.69, +6.97] | 0.72 | 0.09 | -0.04 [-0.20, +0.09] |
+| PCA | 12 | 83 of 109 | 7.36 | +2.25 [-2.78, +7.61] | 0.67 | 0.09 | -0.04 [-0.14, +0.05] |
+| Mann-Kendall | 0 | 109 of 109 | 0.37 | +0.00 [+0.00, +0.00] | 0.48 | 0.26 | +0.00 [+0.00, +0.00] |
+| Mann-Kendall | 1 | 109 of 109 | 0.37 | +0.00 [-0.08, +0.12] | 0.49 | 0.24 | -0.02 [-0.05, +0.03] |
+| Mann-Kendall | 3 | 109 of 109 | 0.3 | -0.06 [-0.19, +0.07] | 0.41 | 0.31 | +0.05 [-0.02, +0.13] |
+| Mann-Kendall | 6 | 109 of 109 | 0.75 | +0.38 [-0.07, +1.19] | 0.39 | 0.29 | +0.03 [-0.04, +0.10] |
+| Mann-Kendall | 12 | 109 of 109 | 0.4 | +0.04 [-0.17, +0.38] | 0.39 | 0.32 | +0.06 [-0.01, +0.13] |
 
 ## Cost, one thread
 
