@@ -101,6 +101,8 @@ Timestral-5M). Example cards for the operator: `scripts/operator_card.py`.
 Unattended monitor over the whole mission: `scripts/run_monitor.py prepare`, `run` and `report` (~6 min; needs the steps above).
 Discounting the normal movement of each channel: `scripts/bench_change_context.py build`, `run` and `report` (~20 min).
 Effect of the split between calibration and test: `scripts/audit_checks.py` (~1 min; `REPORT.md` §7.18).
+Official ESA-ADB protocol and the mission plan: `scripts/bench_esa_adb.py alarms` (~15 min), `score` (~30 min), `plan` and `report` (`REPORT.md` §6.1).
+References of several ages, Timestral ensemble and ageing PCA: `scripts/bench_change_ages.py pilot`, `timestral` (~25 min), `pca`, `cost` and `report` (`REPORT.md` §7.19).
 Time and memory of every method: `scripts/bench_profile.py run` (~10 min, on an idle machine; `REPORT.md` §3.1, `results/profile.md`).
 The E4 baselines need extra packages that are not in the lock file (see `scripts/bench_change_baselines.py`).
 

@@ -193,12 +193,14 @@ def card(n: int, I: list[dict], S: np.ndarray, checks: pd.DataFrame) -> str:
     """Written when the incident opens, with what was known then."""
     i, t = I[n], I[n]["opened"]
     A = [a for a in i["alarms"] if a["hour"] <= t]
-    L = [f"### Incident {n + 1}, opened {stamp(t)}\n", "**What changed**"]
-    for ch in dict.fromkeys(a["channel"] for a in A):
+    sub = pd.read_csv(ROOT / "data/raw/ESA-Mission2/channels.csv").set_index("Channel").Subsystem.str.replace("_", " ")
+    chans = list(dict.fromkeys(a["channel"] for a in A))
+    L = [f"### Incident {n + 1}, opened {stamp(t)}\n", f"**Subsystems:** {', '.join(sub[chans].value_counts().index)}\n", "**What changed**"]
+    for ch in sorted(chans, key=lambda c: list(sub[chans].value_counts().index).index(sub[c])):
         g = [a for a in A if a["channel"] == ch]
         what = dict.fromkeys(WORDS.get((a["detector"], a["branch"]), "daily behaviour unlike the " + (
             "original reference" if a["detector"] == "fixed" else "reference of two months ago")) for a in g)
-        L.append(f"- {ch}: {', '.join(what)}; estimated start {stamp(min(a['since'] for a in g))}")
+        L.append(f"- {ch} ({sub[ch]}): {', '.join(what)}; estimated start {stamp(min(a['since'] for a in g))}")
     fast = [a["hour"] for a in A if a["detector"] in ("fixed", "refit")]
     if fast:
         sp = bp.C_.surprise(bp.telecommands(), np.array([ORIGIN + 3600 * fast[-1]]), 3600.0)[0]

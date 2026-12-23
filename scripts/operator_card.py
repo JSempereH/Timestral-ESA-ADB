@@ -1,8 +1,8 @@
 """The card an operator would get with an alarm of Mission 2: evidence, not a verdict.
 
-    1. where to look first    channels ranked by their largest jump from the 6 h before, in units of the spread of those 6 h
+    1. where to look first    subsystem, and in it the channels, as operators inspect an anomaly (ESA-ADB, priorities 2a and 2b): channels ranked by their largest jump from the 6 h before, in units of the spread of those 6 h
                               and which of them had been moving for weeks (Mann-Kendall on 28 daily medians)
-    2. what was commanded     telecommands of the 5 min before that are unusual at that time of day
+    2. what was planned       operations of the mission plan (events.csv) at that moment, up to 3 days long, with 10 min of tolerance; and telecommands of the 5 min before that are unusual at that time of day
     3. what it resembles      the three most similar past alarms (which channels move, and how much), and what the review said of them
     4. reading                always "the most similar", never "this has already happened": no similarity threshold gave 90 % correct claims
                               on 2000-2001 (results/patterns/tables.md). It never reassures either: anomalies often resemble nominal or unannotated alarms
@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_patterns as bp  # noqa: E402  (sets one BLAS thread per process)
 from bench_patterns import C_, _index, window  # noqa: E402
 
+ROOT = Path(__file__).resolve().parent.parent
 DAY, TREND_D, TOP = 86400, 28, 3
 KENDALL_Z = 4.0          # descriptive only: 28 independent days would exceed it about once in 16 000, but real days are not independent
 
@@ -72,6 +73,11 @@ class Memory:
         past = (e[None, :] <= s[:, None]) & ~((ev[None, :] == ev[:, None]) & (ev[:, None] >= 0))
         self.S = bp.similarity(bp.channel_vectors(s, e, 0.0)[0], past)
         self.names = np.array(list(bp.telecommands()))
+        info = pd.read_csv(ROOT / "data/raw/ESA-Mission2/channels.csv").set_index("Channel")
+        self.subsystem = info.Subsystem.str.replace("_", " ").to_dict()
+        p = pd.read_csv(ROOT / "data/raw/ESA-Mission2/events.csv")
+        p["a"], p["b"] = ((pd.to_datetime(p[c], utc=True).dt.tz_localize(None) - pd.Timestamp(0)) / pd.Timedelta("1s") for c in ("StartTime", "EndTime"))
+        self.plan = p[p.b - p.a <= 3 * DAY]
 
     def similar(self, i: int) -> list[int]:
         """The most similar past alarms, one per event."""
@@ -85,21 +91,28 @@ class Memory:
                 seen.add(v)
         return out
 
-    def card(self, i: int) -> dict:
+    def rank(self, i: int) -> tuple[dict, list[str]]:
         r = self.d.iloc[i]
         J = {c: jumps(x, r.start, r.end) for c, x in self.x.items()}
-        first = sorted(J, key=lambda c: -abs(J[c][0]))[:TOP]
+        return J, sorted(J, key=lambda c: -abs(J[c][0]))[:TOP]
+
+    def card(self, i: int) -> dict:
+        r, (J, first) = self.d.iloc[i], self.rank(i)
         S = C_.surprise(bp.telecommands(), np.array([r.alarm]), 300.0)[0]
         cmd = [str(self.names[k]) for k in np.argsort(-S, kind="stable") if S[k] > 0][:TOP]
         sim, before = self.similar(i), self.d[self.d.end <= r.start]
-        L = [f"**Alarm {when(r.alarm)}** (card issued {when(r.end)})", "", "1. Look first at:"]
+        plan = self.plan[(self.plan.a - 600 <= r.alarm) & (r.alarm <= self.plan.b + 600)]
+        where = list(dict.fromkeys(self.subsystem[c] for c in first))
+        L = [f"**Alarm {when(r.alarm)}** (card issued {when(r.end)})", "", f"1. Look first at {where[0]}" + (f" (then {', '.join(where[1:])})" if where[1:] else "") + ":"]
         for c in first:
             z, usual, ext = J[c]
             t = slow_trend(self.x[c], r.start)
             slow = f"; it had been drifting {'up' if t > 0 else 'down'} for weeks" if abs(t) > KENDALL_Z else ""
-            L.append(f"   - {c}: {'up' if z > 0 else 'down'}, {abs(z):.0f} times the spread of the previous 6 h ({usual:.4g} to {ext:.4g}){slow}")
-        L.append("2. Commanded in the 5 min before, unusual at that time of day: " + (", ".join(cmd) + ". It may be a planned operation: check the "
-                 "activity plan before assuming so." if cmd else "nothing. That does not make it a fault: most unlabelled alarms have none either."))
+            L.append(f"   - {c} ({self.subsystem[c]}): {'up' if z > 0 else 'down'}, {abs(z):.0f} times the spread of the previous 6 h ({usual:.4g} to {ext:.4g}){slow}")
+        L.append("2. In the mission plan at that moment: " + ("; ".join(f"{q.Event}, {when(q.a)} to {when(q.b)}" for q in plan.itertuples()) + ". An anomaly can "
+                 "also happen during a planned operation." if len(plan) else "nothing."))
+        L.append("   Commanded in the 5 min before, unusual at that time of day: " + (", ".join(cmd) + ". It may be an operation "
+                 "that is not in the plan." if cmd else "nothing. That does not make it a fault: most unlabelled alarms have none either."))
         L.append("3. Most similar past alarms:")
         for j in sim:
             q, k = self.d.iloc[j], self.d.Class[j]
@@ -188,6 +201,20 @@ def main() -> None:
     note = (f"First alarm of the {len(an)} anomalies of 2000-2003: the most similar past alarm has no annotation in {sum(k[:1] == ['none'] for k in kinds)}, a "
             f"nominal event in {sum(k[:1] == ['rare event'] for k in kinds)} and an anomaly in {sum(k[:1] == ['anomaly'] for k in kinds)}. None of the three "
             f"most similar is an anomaly in {sum('anomaly' not in k for k in kinds)}.")
+    # Does the first channel of the card point at the right subsystem and channel? First alarm of every labelled event.
+    from bench_change import md
+    ev, S = bp.episodes(), M.subsystem
+    f = M.d[M.d.event >= 0].drop_duplicates("event")
+    ids = [set(ev.channels.iloc[k]) for k in f.event]
+    top = [M.rank(i)[1][0] for i in f.index]
+    ok = pd.DataFrame({"kind": f.Category.to_numpy(), "Class": f.Class.to_numpy(), "right subsystem": [S[c] in {S[x] for x in L} for c, L in zip(top, ids)],
+                       "right channel": [c in L for c, L in zip(top, ids)]})
+    n = pd.Series([s for L in ids for s in {S[x] for x in L}]).value_counts().index[0]
+    ok[f"always {n}"] = [n in {S[x] for x in L} for L in ids]
+    num = ok.columns[2:]
+    where = pd.concat([ok.groupby("kind")[list(num)].mean(), ok.groupby("Class")[list(num)].mean().mean().rename("mean over classes").to_frame().T,
+                       ok[list(num)].mean().rename("all").to_frame().T]).round(2).assign(events=[*ok.groupby("kind").size(), ok.Class.nunique(), len(ok)])
+    note += "** \n\n" + "Where the first channel of the card points, first alarm of every labelled event:\n\n" + md(where) + "\n\n**The label is used only for this check."
     T = ["# Operator cards: random examples of 2002-2003\n\n" + __doc__.split("\n\n    python")[0].split("\n\n", 1)[1] + f"\n\n**{note}**\n"]
     for k, i in picks:
         r = M.d.iloc[i]

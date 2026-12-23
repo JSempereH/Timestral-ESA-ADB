@@ -18,9 +18,11 @@ Everything is computed on TIME INTERVALS, not row counts, because the native sam
 is irregular. Alarms are contiguous runs of flagged samples; each run becomes the
 interval [t_first, t_last + dt] (dt = channel median sampling period).
 
-- Corrected event-wise F0.5 (ESA-ADB paper, Kotowski et al. 2024, eqs. 1-2):
-  Pr = TP_e/(TP_e+FP_e) * TNR_t, Rec = detected events / events, TNR_t measured in
-  seconds of nominal time left unflagged.
+- Corrected event-wise F0.5, after the ESA-ADB paper (Kotowski et al. 2024, eqs. 1-2):
+  Pr = hits/(hits+FP) * TNR_t, Rec = detected events / events, TNR_t measured in
+  seconds of nominal time left unflagged. `hits` are ALARMS that touch an event; the paper
+  counts detected EVENTS, so ours is higher when one event raises several alarms. For
+  figures comparable with the paper use the official code (tsbench.esa_adb).
 - Recall at a false-alarm budget: fraction of events detected when the threshold is
   set so that at most k false-alarm segments per day are raised. This is the
   operationally meaningful number (an operator tolerates ~1 false alarm per day).

@@ -363,7 +363,8 @@ with evidence: what moved, what was commanded, what it resembles, and which chan
 - Wind turbines ([WES 2023](https://wes.copernicus.org/articles/8/893/2023/)) [read in part]: going from 6 to 2 months of healthy data barely matters in frequent regimes, hurts in rare ones and lowers the separation of
   faults. Refitting after every bearing replacement gave no clear improvement [summary].
 - Refitting on a schedule can teach the fault to the model. The measures described are a gap between the training data and today, leaving out confirmed detections, and refitting after a
-  verified repair rather than after a drift alarm ([2611.02251](https://arxiv.org/pdf/2611.02251), [ATHMoS](https://elib.dlr.de/219575/1/SpaceOps25-Three_years_of_ATHMoS.pdf)) [snippet; read].
+  verified repair rather than after a drift alarm ([2611.02251](https://arxiv.org/pdf/2611.02251), [ATHMoS](https://elib.dlr.de/219575/1/SpaceOps25-Three_years_of_ATHMoS.pdf)) [snippet; read]. Measured here (REPORT.md §7.19): for slow drifts, a PCA refitted with a 60-day gap was not measurably better than
+  one fitted once, at any age up to 24 months.
 - Normalising by operating condition mattered much more than the choice of detector in one sensor-integrity study (15-19 points against 0.09) ([PMC13604888](https://pmc.ncbi.nlm.nih.gov/articles/PMC13604888)) [snippet].
 
 **Techniques that remain untested here**, in the order in which we would try them:

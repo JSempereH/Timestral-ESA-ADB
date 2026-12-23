@@ -19,6 +19,7 @@ dependencies = [
     "dtaidistance>=2.5",
     "hmmlearn>=0.3.3",
     "pywavelets>=1.8",
+    "portion>=2.6.4",
 ]
 
 [project.optional-dependencies]

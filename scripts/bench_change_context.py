@@ -7,6 +7,8 @@ state of the spacecraft before the trend test:
     commands         telecommands of the day: 123 counts, and their 7-day average
     context          commands and the 53 channels that are not monitored, leaving out those of the group of the watched channel. PRIMARY, fixed in advance
     context, shared  the same, when the drift also reaches the auxiliary channels of the same subsystem, as a real degradation could
+    no plan hours    the daily median without the hours of the mission plan (events.csv, operations of up to 3 days). Primary use of the plan, fixed in advance
+    plan             linear correction with the hours per day of each of the 25 kinds of operation of the plan, long phases included, and their 7-day average
     last year        the level minus that of the same dates one year before (15-day median); only windows with enough history
 
 The correction is linear, fitted once on all the days before the calibration (at least 60). It is estimated on 7-day differences: two series that wander on
@@ -67,6 +69,20 @@ def build(workers: int) -> None:
     np.savez(RAW / "daily.npz", level=L, aux=np.stack([a[1] for a in A], 1), spread=[a[2] for a in A], aux_names=aux, commands=C)
 
 
+def mission_plan(n: int) -> tuple[np.ndarray, np.ndarray]:
+    """(hours of the mission taken by an operation of up to 3 days, hours per day of each kind of operation)."""
+    p = pd.read_csv(rm.ROOT / "data/raw/ESA-Mission2/events.csv")
+    a, b = (((pd.to_datetime(p[c], utc=True).dt.tz_localize(None) - pd.Timestamp("2000-01-01")) / pd.Timedelta("1h")).to_numpy() for c in ("StartTime", "EndTime"))
+    kinds, busy = {k: i for i, k in enumerate(sorted(p.Event.unique()))}, np.zeros((n * 24, p.Event.nunique()))
+    for s, e, k in zip(a, b, p.Event):
+        busy[max(int(s), 0): int(np.ceil(e)) + 1, kinds[k]] = 1             # and the hour in which it ends
+    short = np.zeros(n * 24, bool)
+    for s, e in zip(a, b):
+        if e - s <= 72:
+            short[max(int(s), 0): int(np.ceil(e)) + 1] = True
+    return short, busy.reshape(n, 24, -1).sum(1)
+
+
 def correction(y: np.ndarray, X: np.ndarray, end: int) -> tuple[np.ndarray, float]:
     """(coefficients, cross-validated share of the 7-day changes explained) from days [0, end)."""
     none = np.zeros(X.shape[1]), 0.0
@@ -110,6 +126,9 @@ def one_channel(ch: str) -> tuple[pd.DataFrame, list[dict]]:
     far = np.array([info.Group[c] != info.Group[ch] for c in names])
     same = np.array([info.Subsystem[c] == info.Subsystem[ch] for c in names])[far]
     A, spread = z["aux"][:, far], z["spread"][far]
+    short, ops = mission_plan(len(y0))
+    hours = pd.DataFrame(np.where(short.reshape(-1, 24), np.nan, rm.series(ch)[0]))
+    quiet = hours.median(axis=1).where(hours.notna().sum(axis=1) >= 6).ffill().bfill().to_numpy()      # a day with under 6 free hours repeats the last level
     H = pd.read_parquet(bs.SOUT / "hosts.parquet")
     H, out, facts = H[H.channel == ch], {}, []
     bc.CALIB_D, bc.WARM_D = (CAL_D, 1), 1
@@ -117,7 +136,7 @@ def one_channel(ch: str) -> tuple[pd.DataFrame, list[dict]]:
     for h in H.itertuples():
         t0, S = int((h.t0 - ORIGIN) // DAY), bs.scenarios(H[H.host == h.host])
         first = t0 - CAL_D
-        X = {"commands": C, "context": np.concatenate([C, A], 1)}
+        X = {"commands": C, "context": np.concatenate([C, A], 1), "plan": smooth(ops)}
         B = {n: correction(y0, x, first - 28) for n, x in X.items()}      # the 28 days of the first trend window are not used either
         year = first - 28 - 372 >= 0
         d, out = np.arange(first - 27, t0 + POST_D), {}
@@ -126,6 +145,7 @@ def one_channel(ch: str) -> tuple[pd.DataFrame, list[dict]]:
             y = y0 + ramp * h.sigma
             V = {"raw": y, **{n: y - X[n] @ B[n][0] for n in X}}
             V["context, shared"] = y - np.concatenate([C, A + np.where(same, spread, 0) * ramp[:, None]], 1) @ B["context"][0]
+            V["no plan hours"] = quiet + ramp * h.sigma
             if year:
                 V["last year"] = y - np.array([np.median(y0[max(k - 372, 0): k - 357]) if k >= 372 else np.nan for k in range(len(y))])
             for n, v in V.items():
@@ -171,7 +191,7 @@ def report() -> None:
     for title, HH in (("all windows", H), ("windows with history for last year", H[H.host.isin(year)])):
         rows, R = [], {}
         for lab, target in bs.TARGETS.items():
-            for n in ("raw", "commands", "context", "context, shared") + (("last year",) if title != "all windows" else ()):
+            for n in ("raw", "commands", "context", "context, shared", "no plan hours", "plan") + (("last year",) if title != "all windows" else ()):
                 R[n], fa = crossfit(M[(M.detector == n) & M.host.isin(HH.host)], HH, S, target, POST_D, True)
                 rows.append({"target": lab, "method": n, "drifts found": R[n].hit.mean(), "minus raw": interval(R[n], R["raw"]), "FA / 30 d": fa,
                              "windows without a usable threshold": 1 - M[(M.detector == n) & M.host.isin(HH.host)].host.nunique() / len(HH)})

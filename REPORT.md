@@ -40,6 +40,8 @@ detector: it does not beat a trivial adaptive limit check.**
    - Streaming all 47 channels over 3.5 years, Timestral-5M and the climatology detect the same
      number of channel-anomaly pairs (86 of 185 at k=3). Timestral raises 1.2-1.7× more false
      alarms doing so.
+   - **Under the official ESA-ADB protocol (§6.1)** both beat every published detector on the full channel set (F0.5 0.18 and 0.12 against 0.08) and lose clearly on the lightweight one. The mission plan removes
+     most repeated alarms on known operations (99 % to 7 %).
    - **Neither detector is usable on its own as an anomaly alarm.** Over the whole mission,
      anomalies are so rare that fewer than 2 % of alarms point at one. Most alarms land on rare
      nominal events, which these detectors also find, but cannot tell apart from anomalies.
@@ -65,6 +67,7 @@ detector: it does not beat a trivial adaptive limit check.**
    - **Refitting often on the latest data teaches the drift to the model;** leaving out the latest 30-60 days avoids it (§7.12).
    - **The operator can be told "the most similar past case is...", not "this has already happened"** (§7.13). 
    - **Discounting the movement explained by telecommands and auxiliary channels** gains little (+0.04, 95 % CI -0.04 to +0.10, §7.17).
+   - **An ensemble of Timestral forecasts issued 1, 7, 30 and 60 days before does not beat the trend test** (0.25 against 0.28), and repeating the last value does as well as Timestral (§7.19).
    - **An audit of the validation** (§7.18) found leaks between calibration and test. The main conclusions hold with a stricter split; two were toned down.
    - **As a whole and without people, the proposed system fails** (§7.16): an incident is open 98 % of the time. The trend tests alone give about 5 incidents a month
      and see 0.22 of the slow drifts.
@@ -82,6 +85,11 @@ detail of nominal behaviour better adds no signal where it matters.
 - Many channels are step-like: 80-98 % of their samples repeat the previous value.
 - The labels contain **31 anomalies** (186 channel-anomaly segments) and 613 rare nominal
   events.
+
+**The time is not real time.** To anonymise the missions, ESA stretched each timeline by an undisclosed factor larger than 1 (paper, supplementary 2.3). Every "day",
+"hour" and "alarms per day" of this report is in dataset time, so real rates per day are higher and real durations shorter, by the same unknown factor.
+Comparisons between detectors do not change. Any figure that a person would plan with (alarms a month, days until a drift is seen, months of data to start) has to
+be recomputed with the real clock of the mission. The paper also says that this mission has no obvious periodicity, so 24 h is a window length here, not a physical cycle.
 
 **Native sampling.**
 - Every native sample is one model step. Nothing is interpolated.
@@ -126,7 +134,8 @@ detail of nominal behaviour better adds no signal where it matters.
 | **Per-channel normalised CRPS and MAE, as skill vs naive** | **Yes, main E1 metric** | Same windows, the scale cancels, and it answers "does it beat something trivial?" |
 | 80/98 % interval coverage | Yes | The anomaly score depends on calibrated quantiles |
 | Sample-wise AUC-PR | Hardly | Dominated by long anomalies; barely separates models |
-| **Corrected event-wise F0.5 (ESA-ADB paper), TNR measured in time** | **Yes** | Rewards few, well-placed alarms. At native sampling the TNR must be measured in seconds, not rows |
+| **Corrected event-wise F0.5 (after the ESA-ADB paper), TNR measured in time** | **Yes** | Rewards few, well-placed alarms. Ours counts alarms that hit in the precision; the paper counts events. In E2 it changes at most 0.02 and no conclusion; with all channels merged it inflates the score, so §6.1 uses the official code |
+| **Operator priorities of the ESA-ADB paper** (subsystems and channels, alarms per event, timing) | **Yes, §6.1** | In that order, after false alarms and events found. Official code, `src/tsbench/esa_adb` |
 | **Recall at ≤ X false alarms/day** | **Yes, the operational one** | It is what an operations engineer decides on |
 | F0.5 at the *oracle* threshold | Only as a bound | Uses the test labels |
 | **F0.5/recall with the unsupervised online threshold (L2)** | **Yes, the production one** | k × 99.9th percentile of the channel's own past non-alarmed scores (12 h); k fixed a priori |
@@ -211,7 +220,10 @@ The monitor row does not include computing the daily noise value (0.011). Half-s
 - **Any Timestral costs a thousand times more than a PCA or more, and it is still affordable:** 5M needs 24 s a day for the 47 channels. The reason not to use it as a detector
   is that it does not detect better, not that it is slow.
 - **The horizon decides the bill.** Going from horizon 1024 to 128 multiplies the cost by almost five, because it forecasts eight times as often, and detection does not improve (§5).
-- **With 5M, four threads waste CPU:** 2.1 s per channel-day against 0.93 with one thread, for 1.8 times the speed. PARLAYOUT
+- **With 5M, four threads waste CPU:** 2.1 s per channel-day against 0.93 with one thread, for 1.8 times the speed.
+  Splitting the channels over four single-thread processes is better than one process with four threads: 17.7 against 10.6 forecasts/s
+  with 5M (1.7 times) and 5.1 against 3.5 with 28M (1.5 times), with about 30-40 % less CPU per forecast. Each process keeps its own copy
+  of the model in memory. Measured in batches of 8, in runs of 14-20 s.
 - Start-up is dominated by importing torch (6 s), so the process should stay resident.
 - The laptop was in normal use (1-35 % of CPU by other programs before each test). CPU seconds hold; wall times can vary.
 
@@ -390,11 +402,11 @@ their union (alarm if either alarms).*
 and without a break; it does not confirm the choice on new data.
 
 **Three ways to count false alarms.** They answer different operational questions:
-- *Anomalies only*: an alarm on a rare nominal event is a false alarm. This is the strict view
-  of the ESA-ADB paper.
+- *Anomalies only*: an alarm on a rare nominal event is a false alarm. This is stricter than the ESA-ADB paper, whose "anomalies only"
+  tables ignore the alarms on rare nominal events (§6.1).
 - *Known events dropped*: alarms that overlap an annotated rare nominal event are discarded, as
   an operator with a calendar of planned events would. This uses those labels, so it is an
-  optimistic view.
+  optimistic view. It is the closest to the paper's "anomalies only". The real calendar is tested in §6.1.
 - *All annotations*: every annotated event, anomaly or nominal, counts as something worth
   flagging.
 
@@ -447,9 +459,9 @@ event on another channel.
   anomaly's onset. The median delay is 0 min, the 75th percentile 0.9-1.5 min and the 90th
   percentile 2.7-3 min, for every detector at k = 2-3.
 - **Over time:**
-  - The false-alarm rate stays flat (0.08-0.11 FA/day per channel for the climatology,
-    0.13-0.17 for Timestral, with known events dropped). The online threshold does not drift.
-  - Recall falls from 0.58 (2000) to 0.29-0.34 (2001) and 0.05 (2002). Most 2002 events belong
+  - The false-alarm rate stays flat (at k=3, 0.08-0.10 FA/day per channel for the climatology,
+    0.13-0.16 for Timestral, with known events dropped). The online threshold does not drift.
+  - Recall falls from 0.53-0.56 (2000) to 0.30-0.33 (2001) and 0.05 (2002). Most 2002 events belong
     to one anomaly (`id_635`, class 25, 16 channels, 25 h), which both detectors miss on all 16 channels.
     They also miss its 2001 class-25 sibling `id_637` on all 16 channels.
   - This class of anomaly is invisible to residual-based detection on single channels, whatever
@@ -459,6 +471,51 @@ event on another channel.
     it improves slightly over the years (0.059 → 0.043).
   - Its 98 % coverage is 0.994, and 0.991 even for the worst 10 % of channels. For the climatology
     it is 0.974, and 0.62 for the worst 10 %.
+
+### 6.1 Under the ESA-ADB protocol, and with the mission plan
+The ESA-ADB paper (`papers/ESA-ADB.pdf`) was written with spacecraft operators and ranks what they need: (1) few false alarms and the events found, (2) the affected
+subsystem, then the channels, (3) one alarm per event, (4) timing, where late is better than too early, (5) the exact range. The two E3 detectors were scored with its official code, on
+its test half (from 2001-10-01) and its two channel sets. Script: `scripts/bench_esa_adb.py`; tables: `results/esa_adb/tables.md`.
+
+**The pipeline reproduces the paper.** Our GlobalSTD5 gives F0.5 0.064 on the full set and 0.075 on the lightweight one; the paper gives 0.064 and 0.075.
+
+| Event-wise F0.5, all events | Full set (47 channels) | Lightweight set (11) |
+|---|---|---|
+| **Climatology, k=3 (ours, online)** | **0.180** | 0.345 |
+| Timestral 5M H1024, k=3 (online) | 0.124 | 0.279 |
+| Best of the paper on the full set (PCC) | 0.079 | 0.036 |
+| Telemanom-ESA-Pruned (paper) | 0.071 | 0.842 |
+| Windowed iForest (paper) | out of memory | **0.949** |
+
+| Other priorities, full set, k=3 | Climatology | Timestral 5M | Best of the paper |
+|---|---|---|---|
+| Subsystems, F0.5 | 0.947 | 0.931 | 0.969 |
+| Channels, F0.5 | 0.910 | 0.898 | 0.791 |
+| One alarm per event (alarming precision) | 0.70 | 0.69 | 0.79 |
+| Timing (ADTQC) | 0.96 | 0.93 | 0.99 |
+| Anomalies only: F0.5 / found (of 6) | 0.003 / 5 | 0.002 / 6 | 0.001 / 6 |
+
+- **On all channels both beat every published detector, without training or labels.** On the lightweight set they do not: detectors trained on 21 months win clearly.
+- **The climatology still beats Timestral on the first priority,** as in E2 and E3. Timestral finds one more of the 6 anomalies and names their subsystems and channels better (0.66 against
+  0.52, 0.38 against 0.27), which with 6 events proves nothing.
+- **For anomalies alone nobody is useful**, in the paper or here: F0.5 is at most 0.003.
+- Here an anomaly counts as found if any channel alarms during it. Requiring one of its own channels, the climatology finds 2 of 6 and Timestral 3.
+- The settings were chosen on this same mission, so this comparison favours us. Many figures for subsystems are easy: always answering subsystem 1 is right in 98 % of the labelled events.
+
+**The mission plan.** ESA-ADB includes the list of operations with their times (`events.csv`), which comes from the operators and is not a label. We had not used it. An alarm that starts during
+an operation of up to 3 days (10 min of tolerance) is counted as explained. Test half, k=3:
+
+| | Climatology | with the plan | Timestral 5M | with the plan |
+|---|---|---|---|---|
+| Rare events of a known class that alarm again | 0.99 | **0.07** | 0.99 | **0.07** |
+| Alarms per channel-day | 0.27 | **0.09** | 0.33 | **0.15** |
+| Anomalies found on their own channels (of 6) | 2 | 2 | 3 | 3 |
+
+- **It does what the operators ask for**, that a known rare event does not alarm again, and what similarity to past alarms could not do safely (§7.13).
+- **It only explains events that are already annotated.** Of the alarms without annotation, 11 % (climatology) and 8 % (Timestral) fall in the plan, against 11 % with the plan moved to other dates. And the
+  annotations were made partly from this plan, so the benefit is somewhat circular.
+- **It must inform, not silence:** 13 of the 31 anomalies overlap an operation (long phases included), and in 2000-2001 Timestral loses one of 16. The operator card now shows it.
+- The hard anomaly `id_631` alarms in 5 of its 8 channels with Timestral at k=2 and in none with the climatology. Nobody sees `id_644`, visible only by comparing two channels.
 
 ## 7. E4: subtle, persistent changes (predictive maintenance)
 
@@ -766,7 +823,7 @@ detected only if its null twin (same data, no ramp) never alarms in the 60 days.
   other 65 windows the trend test detects 0.62 (0.69 on test channels); this split was made after seeing the results.
 - The trend test hardly speeds up with the slope (day 23-24 in all three cases), since it uses ranks and a 28-day window. It should complement a
   detector of faster changes, not replace it. A natural seasonal trend also triggers it: 26 % of the nominal windows alarm in 60 days.
-- Not tested: Timestral. Its best variant forecasts 7 days ahead, so a ramp of 0.02 sigma/day leaves at most about 0.14 sigma of residual.
+- Timestral was tested later, up to 60 days ahead (§7.19): it reaches the trend test and does not beat it.
 
 #### Reference from the other channels
 Each channel is predicted from the other 46 at the same hour (fitted once on the same 26 days) and the difference is watched, so that a shared
@@ -830,7 +887,7 @@ Same 141 windows, with a second kind of slow change: the deviations from the mea
 | Trend 28 d, threshold set on 14 / 30 / 60 silent days | 0.26 / 0.26 / 0.26 | 0.52 / 0.60 / 0.27 |
 
 - **Refitting often on the latest data loses the drift** (-0.09, 95 % CI -0.17 to -0.02). Leaving out the latest 30-60 days avoids the loss. Measured on
-  the profile only; the weekly PCA above fails in the same way, but a PCA with a gap was not tested.
+  the profile only; the weekly PCA above fails in the same way, but a PCA with a gap is tested in §7.19.
 - No loss was seen with a profile 180 days old. Most other differences are within the error, so these are guidelines, not optimal values.
 
 **Consequence for the design:** a fixed PCA for changes over days, and for drifts over weeks a trend test on daily medians. The difference from
@@ -903,7 +960,9 @@ showed on its own.
 | Each alarm | Operator card, never automatic silencing | §7.13-7.14 |
 
 **What the validation does not show:** the drifts are injected and Mission 2 has no documented wear failure; there is one spacecraft with 23 test channels, which
-have been looked at many times. Before trusting it, freeze the method and run it once on Mission 1, and then on data with real faults such as CARE to Compare.
+have been looked at many times. Before trusting it, freeze the method and run it once on Mission 1, and then on data with real faults such as CARE to Compare. Mission 1
+suits this use better than Mission 2, according to the ESA-ADB paper: 118 anomalies against 31, 14 years, an 11-day event with "very slow changes" (`id_155`) and a severe concept drift in the last
+18 months of three channel groups.
 
 ### 7.16 The whole system, unattended, over the whole mission
 The proposal of §7.15 was built as one system (`src/tsbench/monitor.py`) and run day by day over the 47 channels and 3.5 years, with no labels, no tuning and
@@ -952,12 +1011,15 @@ is fitted once on the past, and works on 7-day changes, because two series that 
 | None | 0.27 | | 0.28 |
 | Telecommands | 0.30 | +0.03 (-0.02 to +0.08) | 0.27 |
 | **Telecommands and auxiliary channels (primary)** | 0.32 | +0.04 (-0.04 to +0.10) | 0.32 |
+| Mission plan: hours with an operation left out | 0.29 | +0.01 (-0.03 to +0.07) | 0.27 |
+| Mission plan: linear effect of each kind of operation | 0.31 | +0.03 (0.00 to +0.10) | 0.27 |
 | The same, with the drift also in the auxiliary channels of the subsystem | 0.32 | +0.05 (-0.03 to +0.10) | 0.32 |
 
 - **Not conclusive.** The gain is small and compatible with zero. On the 109 windows with more history it reaches +0.08 (+0.01 to +0.13) at 1 / 30 d and +0.06 (-0.01 to +0.11) at
   1 / 100 d; one favourable result among several comparisons is not a confirmation.
 - **The idea behind it is not confirmed either.** The context explains 27 % of the weekly changes (median), but the channels wander as much as before over the watched period (median
   ratio 1.0). What moves them for months is not in the commands or in the auxiliary channels, at least not linearly.
+- **The mission plan does not solve it either** (added later, after reading the ESA-ADB paper): the channels move as much without the hours of the operations (median ratio 1.0).
 - **Subtracting the same dates of the previous year does not help** (-0.02, CI -0.10 to +0.04) and makes the series move 1.4 times as much.
 - Not tried: non-linear relations and orbital information (eclipses, distance to the Sun), which ESA-ADB does not give.
 
@@ -970,7 +1032,7 @@ An external audit (2026-12-23) raised eight points. Each was checked against the
 | E2 is case-control and overstates precision | True, and already stated in §6 | None needed: precision must be read in E3 |
 | E3 reuses the mission that chose the configurations | **True**, and it was not stated | Stated in §6. Only another mission can fix it |
 | Some thresholds see the test distribution indirectly | **True, and worse than reported:** 10 of the 23 test channels of the slow drifts have a near-copy (r above 0.95) in calibration, and the dates overlap. One scale of the telecommand mix also used all the queries | Stricter split; the scale now uses 2000-2001 only |
-| The yearly E3 metric miscounts clipped alarms | **True:** alarms of other years stayed as empty alarms on the edges of the year | Fixed and recomputed; whole-mission figures and E2 do not change. YEARLY |
+| The yearly E3 metric miscounts clipped alarms | **True:** alarms of other years stayed as empty alarms on the edges of the year | Fixed and recomputed; whole-mission figures and E2 do not change. At k=3, recall in 2001 falls from 0.41 to 0.30 (climatology) and from 0.46 to 0.33 (Timestral), because empty alarms at the year edge had counted as detections; yearly false alarms fall by 2-7 % |
 | Top-3 is inflated by class imbalance | **True:** always naming the three most common classes gives 0.86, against 0.88 for our method | Per-class top-3 and that baseline added to §7.13 (0.70 against 0.20) |
 | `none` is read as "reviewed, not an event" | **True** | Wording fixed in the code, the cards and the report |
 | Dependencies missing in `uv.lock` | **True** | Added; no other version changed |
@@ -996,6 +1058,72 @@ An external audit (2026-12-23) raised eight points. Each was checked against the
 - **Two statements were too strong and are corrected:** the lead of the trend test over the fixed profile is not significant, and its false-alarm rate is about 0.26, not 0.11.
 - **What a better split cannot fix:** every experiment uses the same mission and overlapping dates, and many methods were compared on it. The method has to be frozen and
   tested once on Mission 1.
+
+### 7.19 References of several ages: a Timestral ensemble, and how long a PCA lasts
+Same 141 windows, ramps and strict rule as §7.12, with the stricter split of §7.18, target 1 / 100 d. The primary variant and the decision rule were fixed before the results. Script:
+`scripts/bench_change_ages.py`; tables: `results/change/ages/tables.md`.
+
+**Part 1: Timestral 5M, four ages in one score.** Each daily median is compared with the forecasts issued 1, 7, 30 and 60 days before. Each residual is divided by the uncertainty that the model
+gives at that horizon and clipped to +-5. The primary score is their mean, with one CUSUM and one threshold.
+
+*Daily or hourly steps.* Chosen by forecast error on eight channels, without looking at detection. Sixty days are 60 daily steps, which the model gives in one pass, or 1440 hourly ones, over its
+1024 per pass; 2048 hours of context are only 85 days, while daily steps can use up to 512. Hourly steps are better 1 and 7 days ahead and daily ones 30 and 60 days ahead; on average they tie (2.54 and 2.58
+day-to-day changes) and daily steps cost 12 times less CPU. Daily was chosen.
+
+| Detector | Drifts found | 0.02 | 0.05 | 0.1 sigma/day | FA / 30 d | Against Mann-Kendall (95 % CI) |
+|---|---|---|---|---|---|---|
+| **Mann-Kendall, 28 daily medians** | **0.28** | 0.23 | 0.29 | 0.31 | 0.26 | |
+| **Ensemble, 1+7+30+60 d (primary)** | 0.25 | 0.18 | 0.27 | 0.30 | 0.28 | -0.03 (-0.10 to +0.05) |
+| Same ensemble, last value instead of Timestral | 0.25 | 0.16 | 0.28 | 0.32 | 0.28 | -0.02 (-0.09 to +0.06) |
+| Timestral, 1 d ahead | 0.16 | 0.10 | 0.17 | 0.22 | 0.25 | -0.11 (-0.21 to -0.02) |
+| Timestral, 7 d ahead | 0.19 | 0.13 | 0.20 | 0.24 | 0.25 | -0.09 (-0.19 to 0.00) |
+| Timestral, 30 d ahead | 0.26 | 0.18 | 0.27 | 0.33 | 0.32 | -0.02 (-0.10 to +0.05) |
+| Timestral, 60 d ahead | 0.27 | 0.21 | 0.28 | 0.31 | 0.29 | -0.01 (-0.07 to +0.05) |
+| Exploratory: age with the largest residual | 0.27 | 0.19 | 0.28 | 0.32 | 0.27 | -0.01 (-0.08 to +0.06) |
+| Exploratory: old minus recent residuals | 0.26 | 0.20 | 0.26 | 0.30 | 0.28 | -0.02 (-0.09 to +0.05) |
+| Exploratory: gap between the forecasts of 60 and 1 days before | 0.28 | 0.21 | 0.30 | 0.33 | 0.28 | 0.00 (-0.06 to +0.08) |
+| Fixed hourly profile, 26 d | 0.23 | 0.11 | 0.27 | 0.31 | 0.26 | -0.05 (-0.12 to +0.01) |
+| PCA, fixed 26 d | 0.15 | 0.07 | 0.15 | 0.22 | 0.33 | -0.13 (-0.26 to -0.05) |
+
+- **The ensemble is discarded.** It does not beat Mann-Kendall, and no exploratory variant does.
+- **The idea is right, the model is not what makes it work.** Old forecasts see slow drifts better than recent ones (0.27 at 60 days against 0.16 at 1 day), because a recent forecast has already learned the
+  drift. But repeating the last value instead of asking Timestral gives the same ensemble (difference 0.00, CI -0.06 to +0.04).
+- That agrees with the pilot: Timestral forecasts the daily level better than the last value 1 day ahead, and worse 7, 30 and 60 days ahead (median of eight channels).
+- **Combining ages adds nothing** to the 60-day forecast alone.
+- At the looser target of 1 / 30 d the ensemble finds 0.21 against 0.25, with 0.84 false alarms per 30 days against 0.39. There
+  the last-value ensemble is slightly better than the Timestral one (0.26 against 0.21, difference 0.05, CI 0.00 to 0.11).
+- All methods stop near 0.28. Methods this different reaching the same ceiling points again at the wander of the channels (§7.12), not at the detector.
+
+| Cost, one thread | CPU ms per channel-day | 47 channels, one day | Peak RAM of the process |
+|---|---|---|---|
+| Mann-Kendall | 0.19 | 0.01 s | 255 MB |
+| PCA, even if refitted every day | 3.1 | 0.14 s | 257 MB |
+| Timestral 5M, four ages (one forecast a day) | 21 | 1.0 s | 494 MB |
+
+**Part 2: how long does a PCA last?** 24-h windows, 26 days of data, fitted 1 to 24 months before the 61 days that set the threshold (so it is two months older when the drift starts). Only 61 of the 141 windows have
+24 months of history; every row uses those same windows, from 45 channels in 27 groups.
+
+| PCA | Drifts found (95 % CI) | FA / 30 d | Against the one just fitted (95 % CI) | FA / 30 d at the channel's own threshold (95 % CI) |
+|---|---|---|---|---|
+| Just fitted | 0.03 (0.00 to 0.08) | 0.61 | | 4.4 (2.1 to 8.2) |
+| 1 month old | 0.08 (0.01 to 0.16) | 0.29 | +0.05 (-0.02 to +0.13) | 6.5 (2.9 to 13.3) |
+| 3 months old | 0.02 (0.00 to 0.05) | 0.53 | -0.01 (-0.07 to +0.04) | 4.9 (1.6 to 11.8) |
+| 6 months old | 0.05 (0.01 to 0.11) | 0.35 | +0.02 (0.00 to +0.05) | 3.2 (1.5 to 6.1) |
+| 12 months old | 0.07 (0.01 to 0.12) | 0.61 | +0.04 (-0.02 to +0.09) | 3.5 (2.0 to 6.1) |
+| 24 months old | 0.03 (0.01 to 0.06) | 0.95 | 0.00 (-0.04 to +0.03) | 2.8 (1.6 to 4.3) |
+| First 26 days of the mission | 0.08 (0.02 to 0.14) | 0.37 | +0.05 (0.00 to +0.10) | 4.3 (2.2 to 8.4) |
+| Refitted every 7 d, latest 60 d left out | 0.06 (0.00 to 0.13) | 0.29 | +0.03 (-0.03 to +0.08) | 9.3 (5.2 to 16.6) |
+| Refitted every 28 d, latest 60 d left out | 0.06 (0.00 to 0.14) | 0.42 | +0.03 (-0.03 to +0.08) | 9.3 (4.5 to 18.5) |
+| Mann-Kendall, same windows | **0.20** (0.08 to 0.34) | 0.24 | +0.17 (+0.07 to +0.29) | 0.4 (0.3 to 0.6) |
+
+- **No ageing can be seen up to 24 months, but the test can barely show it:** a PCA just fitted already finds almost none of these drifts, so there is little to lose. No expiry date can be given.
+- **The one sign of ageing is not consistent.** With 12 months of history (109 windows) a PCA of 12 months finds 0.03 against 0.17 just fitted (-0.14, CI -0.28 to 0.00). One fitted at the start of the mission, at least
+  as old in every window, finds 0.15; and at 1 / 30 d the loss disappears (0.15 against 0.14).
+- **This is an old PCA with a recent threshold.** Every PCA here, however old, sets its threshold on the 61 days before the drift; an old PCA that also keeps its old threshold was not tested. With the recent threshold alone (last column, added after seeing the other results), an old PCA does
+  not raise more false alarms than a new one.
+- **Refitting without the latest 60 days brings no gain,** and with the threshold of the channel alone it raises about twice as many alarms (the intervals overlap).
+- In 20-33 % of the windows no threshold is silent. For slow drifts, a PCA of any age is worse than Mann-Kendall.
+- Not measured: the ageing of the PCA on changes of a few days, where it is the best detector (§7.3).
 
 ## 8. Recommended workflow (if adopted)
 
