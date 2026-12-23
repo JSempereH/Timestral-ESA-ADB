@@ -165,7 +165,9 @@ def event_wise_corrected(
     """
     t0, t1 = span
     if len(alarms):
-        alarms = np.clip(np.asarray(alarms, float), t0, t1)
+        alarms = np.asarray(alarms, float)
+        # Alarms outside the span must go before clipping: clipped, they would stay as empty intervals on its edges and count as alarms.
+        alarms = np.clip(alarms[(alarms[:, 1] > t0) & (alarms[:, 0] < t1)], t0, t1)
         if len(alarms) > 1 and not np.all(alarms[1:, 0] > alarms[:-1, 1]):
             alarms = merge_intervals(alarms)
     else:

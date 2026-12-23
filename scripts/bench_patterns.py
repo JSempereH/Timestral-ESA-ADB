@@ -307,15 +307,15 @@ def telecommands() -> dict[str, np.ndarray]:
         return {k: z[k] for k in z.files}
 
 
-def with_commands(out: dict, t: np.ndarray, after: float, past: np.ndarray, names: tuple) -> None:
-    """Adds the similarity of the unusual telecommands before `t`, alone and averaged with other similarities (each over its usual best)."""
+def with_commands(out: dict, t: np.ndarray, after: float, past: np.ndarray, names: tuple, train: np.ndarray) -> None:
+    """Adds the similarity of the unusual telecommands before `t`, alone and averaged with other similarities (each over its usual best on 2000-2001)."""
     K = {b: C_.similarity(C_.surprise(telecommands(), t, b, after), past) for b in BEFORE}
     out["unusual telecommands"] = {f"{b // 60} min": k for b, k in K.items()}
     for n in names:
         mixed = {}
         for cfg, S in out[n].items():
             if "ranks" not in cfg:
-                scale = np.nanmedian(np.nanmax(np.where(np.isfinite(S), S, 0), 1)) or 1.0
+                scale = np.nanmedian(np.nanmax(np.where(np.isfinite(S[train]), S[train], 0), 1)) or 1.0
                 mixed |= {f"{cfg}, {b // 60} min": S / scale + k for b, k in K.items()}
         out[f"{n} + telecommands"] = mixed
 
@@ -373,7 +373,7 @@ def candidates(d: pd.DataFrame, tag: str) -> dict[str, dict[str, np.ndarray]]:
                 out[m][f"{view}, pad {pad}, {how}, ranks"] = fused(rr, w)
     out["ensemble (DTW, APCA, GMM)"] = ensemble(keep, P.ENSEMBLE, ~d.test.to_numpy())
     out[PAIR] = ensemble(keep, ("dtw", "apca"), ~d.test.to_numpy())
-    with_commands(out, start, 60.0, past, ("which channels move", *(["dtw"] if "dtw" in out else [])))
+    with_commands(out, start, 60.0, past, ("which channels move", *(["dtw"] if "dtw" in out else [])), ~d.test.to_numpy())
     return out
 
 
@@ -595,7 +595,7 @@ def alarms(workers: int) -> None:
 def evaluate_alarms() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """The operator's case: the query is an alarm, its limits and channels come from the detector, and most alarms have no label.
 
-    Past alarms are assumed reviewed: each is a class or "none". Other alarms of the same event are not candidates (that would be too
+    Past alarms with a label are assumed reviewed. "none" only means that ESA-ADB has no annotation there: it is not a review. Other alarms of the same event are not candidates (that would be too
     easy). A claim "this is class X again" needs a labelled best match over a threshold that gives 90 % correct claims on 2000-2001."""
     d = alarm_episodes()
     cls, ev, test, seen = d.Class.to_numpy(str), d.event.to_numpy(), d.test.to_numpy(), d.seen.to_numpy()
@@ -616,11 +616,13 @@ def evaluate_alarms() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
                 keep[(m, view, pad, how)] = np.where(past, fused(q, channel_weights(size[(view, pad)], start, how)), np.nan)
                 C.setdefault(m, {})[f"{view}, pad {pad}, {how}"] = keep[(m, view, pad, how)]
     C[PAIR] = ensemble(keep, ("dtw", "apca"), ~test)
-    with_commands(C, d.alarm.to_numpy(float), 0.0, past, ("which channels move", "dtw"))
+    with_commands(C, d.alarm.to_numpy(float), 0.0, past, ("which channels move", "dtw"), ~test)
     rows, silence, best = [], [], {}
     major = np.array([pd.Series(cls[past[i] & (cls != "none")]).mode().iloc[0] if (past[i] & (cls != "none")).any() else "" for i in range(len(d))])
     te = query & seen & test
-    rows.append({"method": "most common class so far", "top-1": (major == cls)[te].mean(), "per class": macro((major == cls)[te], cls[te])})
+    top3 = np.array([cls[i] in pd.Series(cls[past[i] & (cls != "none")]).value_counts().index[:3] for i in range(len(d))])
+    rows.append({"method": "most common class so far", "top-1": (major == cls)[te].mean(), "per class": macro((major == cls)[te], cls[te]),
+                 "top-3": top3[te].mean(), "top-3 per class": macro(top3[te], cls[te])})
     for name, S in C.items():
         tr = query & seen & ~test
 
@@ -637,7 +639,7 @@ def evaluate_alarms() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         say, q = claim & (conf >= th), query & test
         best[name] = {"cfg": cfg, "S": S[cfg], "pred": pred, "conf": conf, "hit": hit, "say": say}
         rows.append({"method": name, "chosen on 2000-2001": cfg, "top-1": hit[te].mean(), "top-3": h3[te].mean(), "per class": macro(hit[te], cls[te]),
-                     "any claim correct": hit[q & claim].mean(), "claims, seen events": say[te].mean(),
+                     "top-3 per class": macro(h3[te], cls[te]), "any claim correct": hit[q & claim].mean(), "claims, seen events": say[te].mean(),
                      "claims, unlabelled": say[q & (cls == "none")].mean(), "claims, first-time events": f"{(say & q & (ev >= 0) & ~seen).sum()} of "
                      f"{(q & (ev >= 0) & ~seen).sum()}", "correct claims": hit[q & say].mean() if (q & say).any() else np.nan, "n claims": int((q & say).sum())})
         # ESA requirement R7: a repeated nominal class should not alarm again. What would silencing do? Only measured, never applied.

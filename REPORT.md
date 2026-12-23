@@ -64,6 +64,8 @@ detector: it does not beat a trivial adaptive limit check.**
      The same test on the daily noise finds 0.65 of the slowly growing deviations (optimistic, §7.12). An ATHMoS-like monitor finds 0.03 of the ramps.
    - **Refitting often on the latest data teaches the drift to the model;** leaving out the latest 30-60 days avoids it (§7.12).
    - **The operator can be told "the most similar past case is...", not "this has already happened"** (§7.13). 
+   - **Discounting the movement explained by telecommands and auxiliary channels** gains little (+0.04, 95 % CI -0.04 to +0.10, §7.17).
+   - **An audit of the validation** (§7.18) found leaks between calibration and test. The main conclusions hold with a stricter split; two were toned down.
    - **As a whole and without people, the proposed system fails** (§7.16): an incident is open 98 % of the time. The trend tests alone give about 5 incidents a month
      and see 0.22 of the slow drifts.
 
@@ -165,6 +167,53 @@ in E1, and anomalies plus control days in E2, paired against the other detectors
   - The 123M figure is inflated because it ran alongside an unrelated process using ~2-3 cores.
     Its clean cost, estimated from E1, is ~35-40 s.
   - Even so, both are 15-40× more expensive than 5M.
+
+### 3.1 Every method on the same footing
+What one channel costs per day of telemetry, in the cadence it would run in, each method alone in a fresh process (`scripts/bench_profile.py`; full tables in
+`results/profile.md`). CPU seconds, from the prepared series to the score; reading files is not included. Cheap methods use one thread, Timestral four.
+
+| Method | Learn, CPU s per channel | CPU s per channel-day | 47 channels, 3.5 years, CPU h | Peak RAM, MB |
+|---|---|---|---|---|
+| Hourly profile | 0.004 | 0.00002 | < 0.001 | 43 |
+| AR with daily lags | in the next column | 0.00004 | < 0.001 | 133 |
+| DMD (PyDMD, bagged) | 0.52 | 0.0001 | 0.002 | 153 |
+| PCA of 24-h windows | 0.003 | 0.0002 | 0.003 | 44 |
+| Kalman, local level | in the next column | 0.0004 | 0.006 | 132 |
+| Mann-Kendall, level | none | 0.0004 | 0.007 | 128 |
+| Plain CUSUM | none | 0.0005 | 0.008 | 43 |
+| Matrix profile | none | 0.001 | 0.02 | 179 |
+| Climatology (adaptive limits) | none | 0.005 | 0.08 | 128 |
+| Mann-Kendall, noise | none | 0.011 | 0.18 | 129 |
+| Whole unattended monitor (§7.16) | included | 0.007 | 0.12 | 51 |
+| ATHMoS-like, 30 days / 1 year | 0.12 / 0.78 | 0.14 / 0.13 | 2.3 / 2.1 | 157 / 369 |
+| **Timestral 5M**: drift, 1 h ahead by days | none | **0.21** | 3.5 | 353 |
+| **Timestral 5M**: drift, 5 min, embeddings | none | **0.59** | 9.8 | 353 |
+| **Timestral 5M**: detection, native, horizon 1024 | none | **2.1** | 34 | 340 |
+| Timestral 5M: detection, native, horizon 128 | none | 9.8 | 164 | 337 |
+| Timestral 5M: forecast, context 8192, horizon 128 | none | 32 | 536 | 369 |
+| Timestral 28M: detection, native, horizon 1024 | none | 6.4 | 107 | 437 |
+| Timestral 123M: detection, native, horizon 1024 | none | 23 | 382 | 813 |
+| Timestral 209M: detection, native, horizon 1024 | none | 34 | 566 | 1151 |
+
+The monitor row does not include computing the daily noise value (0.011). Half-space trees, LODA and Chronos-Bolt are not in the table: their packages are not installed.
+
+**Timestral in detail** (four threads, batches of eight channels):
+
+| | 5M | 28M | 123M | 209M |
+|---|---|---|---|---|
+| Import + load, s | 6.2 + 1.1 | 6.4 + 2.6 | 6.3 + 8.7 | 6.3 + 13.4 |
+| Peak RAM while loading / resident, MB | 346 / 329 | 503 / 398 | 1225 / 760 | 1890 / 1091 |
+| One forecast (context 2048, horizon 1024), ms | 91 | 280 | 1044 | 1472 |
+| 47 channels, one day of telemetry, wall s | 24 | 74 | 277 | 391 |
+| Time in attention / feed-forward | 37 % / 25 % | 43 % / 41 % | 47 % / 46 % | 47 % / 47 % |
+| Time outside the network (scaling, sorting, copies) | 27 % | 9 % | 2 % | 1 % |
+
+- **Any Timestral costs a thousand times more than a PCA or more, and it is still affordable:** 5M needs 24 s a day for the 47 channels. The reason not to use it as a detector
+  is that it does not detect better, not that it is slow.
+- **The horizon decides the bill.** Going from horizon 1024 to 128 multiplies the cost by almost five, because it forecasts eight times as often, and detection does not improve (§5).
+- **With 5M, four threads waste CPU:** 2.1 s per channel-day against 0.93 with one thread, for 1.8 times the speed. PARLAYOUT
+- Start-up is dominated by importing torch (6 s), so the process should stay resident.
+- The laptop was in normal use (1-35 % of CPU by other programs before each test). CPU seconds hold; wall times can vary.
 
 ## 4. E1: does Timestral forecast the telemetry better?
 
@@ -337,6 +386,9 @@ their union (alarm if either alarms).*
   channels together.
 - The climatology took 0.76 h.
 
+**Not an independent test.** The two configurations were chosen with E2, whose episodes come from this same mission. E3 shows what happens with the real base rate
+and without a break; it does not confirm the choice on new data.
+
 **Three ways to count false alarms.** They answer different operational questions:
 - *Anomalies only*: an alarm on a rare nominal event is a false alarm. This is the strict view
   of the ESA-ADB paper.
@@ -449,6 +501,8 @@ forecasts, the embedding detectors, the PCA detectors and E1-E3 are not affected
 - **Metrics.** Detection within 24 h and 7 days after onset, median delay, minimum detectable magnitude, prognostics
   on ramps (time to cross the reference p99.9 limit, α-λ accuracy, prognostic horizon) and the real cases.
 
+- **Split.** Windows were split, not channels: 7 channels have one window on each side, at different dates. §7.18 repeats the comparison without that.
+
 ### 7.2 Does the benchmark measure what it claims?
 Checked in `scripts/e4_sanity_injection_calibration.py` and `scripts/e4_sanity_baselines.py`:
 - **The injection is exact.** At day 7 the median level shift equals the requested magnitude (0.25 / 0.5 / 1 / 2 sigma)
@@ -556,6 +610,8 @@ id_635, and Timestral's embeddings detect 14-16 of the 16 channels within a day.
 changes, are slow or blind here. The cases do not separate Timestral from the baselines.
 
 ### 7.6 Cost
+Costs of the whole E4 runs. §3.1 compares every method on the same footing.
+
 Measured on the laptop (i5-8350U, 4 cores), whole run of 66 hosts (7 112 channel-days):
 
 | Configuration | CPU s / channel-day | Peak RSS |
@@ -701,8 +757,8 @@ detected only if its null twin (same data, no ramp) never alarms in the 60 days.
 | PCA refitted weekly | 0.01 | 0.03 | 0.01 | 0.02 | 0.05 | 43 | 0.41 | 0.26 |
 
 - **A plain trend test is the best detector of slow drifts:** +0.22 over the fixed PCA on the test channels (95 % CI +0.10 to +0.36).
-  It also beats the other detectors, narrowly in the case of the fixed profile (CI of the difference just excludes 0). At the looser target of
-  1 / 30 d it still leads, but its advantage over the fixed profile, the AR models and the free-run DMD is not significant.
+  With the stricter split of §7.18 it still beats the PCA (+0.13, CI +0.05 to +0.26), but its lead over the fixed profile is not significant (+0.05, CI -0.01 to +0.12), and
+  its false alarms are 0.26 per 30 days, not the 0.11 of this table.
 - **The fixed PCA, the best detector over 7 days, is poor here.** It leaves 25 % of the channels without a usable threshold, and its score
   grows with the square of the deviation, which probably hides small shifts.
 - **References that follow the signal absorb the drift:** the weekly PCA and the plain CUSUM detect 0.03-0.07.
@@ -784,14 +840,14 @@ redundant channels is only worth adding as a separate check of sensor faults. Th
 Every event is compared only with earlier ones, on all 47 channels. Choices were made on 2000-2001; results are for 2002-2003. `src/tsbench/patterns.py`
 implements the matchers of the DLR paper "Generic Approach for Pattern Detection in Time Series Data" (2021): DTW, APCA, Haar, GMM and HMM. Script: `scripts/bench_patterns.py`; tables:
 `results/patterns/tables.md`. "Operator's case" uses 288 events that raised a Timestral-5M alarm (279 with an earlier alarm of the same class),
-with no labelled limits or channels. Past alarms are assumed reviewed.
+with no labelled limits or channels. Only labelled alarms count as reviewed. An alarm without a label is just not annotated in ESA-ADB: nobody may have looked at it.
 
-| Method | Labelled events: top-1 / per class | Operator's case: top-1 / per class | Operator's case: top-3 |
+| Method | Labelled events: top-1 / per class | Operator's case: top-1 / per class | Operator's case: top-3 / per class |
 |---|---|---|---|
-| Most common class so far | 0.67 / 0.05 | 0.69 / 0.07 | |
-| **Which channels move, and how much** | 0.77 / 0.32 | 0.78 / 0.47 | 0.88 |
-| DTW | 0.80 / 0.35 | 0.79 / 0.51 | 0.89 |
-| DTW + APCA | 0.78 / 0.35 | 0.81 / 0.52 | 0.89 |
+| Most common class (or three classes) so far | 0.67 / 0.05 | 0.69 / 0.07 | 0.86 / 0.20 |
+| **Which channels move, and how much** | 0.77 / 0.32 | 0.78 / 0.47 | 0.88 / 0.70 |
+| DTW | 0.80 / 0.35 | 0.79 / 0.51 | 0.89 / 0.61 |
+| DTW + APCA | 0.78 / 0.35 | 0.81 / 0.52 | 0.89 / 0.58 |
 | DTW + APCA + GMM (paper) | 0.76 / 0.30 | not run (cost) | |
 | Timestral-5M embedding | 0.78 / 0.42 | not run | |
 
@@ -799,13 +855,24 @@ with no labelled limits or channels. Past alarms are assumed reviewed.
   method would ever claim a repetition. On labelled events the paper's ensemble does claim, in 7 % of the cases, and is right in 86 %.
 - **Shape matching does not beat a plain comparison of which channels move:** DTW + APCA gains 0.04 in top-1 (95 % CI -0.01 to +0.09) and 0.05 per class
   (CI -0.14 to +0.24). The cards therefore use the plain comparison, which is much cheaper.
-- **Useful as a hint:** the right class is among the three most similar alarms in 0.88 of the cases. One class makes up most events, so the per-class
-  figure is the honest one.
+- **The overall top-3 says little:** the right class is among the three most similar alarms in 0.88 of the cases, but always naming the three most common classes already gives 0.86.
+  Of the 279 queries, 191 are of one class.
+- **The value shows per class:** 0.70 against 0.20, so it helps with the uncommon events. That average is fragile: 9 of its 15 classes have four queries or fewer.
 - **Do not silence alarms because they resemble nominal ones.** Silencing every alarm whose best match is a nominal event would remove 35 % of them, but
   would hide completely 6 of the 15 anomalies that raise an alarm in 2000-2003 (9 of 15 with DTW).
 - **Slow drifts:** the earlier drift planted in the same channel is found first in 27-49 % of the cases (DTW, APCA, Euclidean and Haar; chance 7 %), but the
   score hardly tells whether there was one (AUROC 0.56-0.69).
 - Limits: only 2 anomalies raise an alarm in the test years, so this measures rare nominal events, not faults.
+
+**What we conclude about pattern matching:** it is a way to look up precedents, not a diagnosis.
+1. The similarity is real, but one class dominates the data: always naming it is already right 69 % of the time.
+2. The shape of the curve adds little to knowing which channels react and how much.
+3. Of the matchers in the paper DTW is the best; GMM (0.36) and HMM (0.20) are poor on their own, and adding GMM lowers the result.
+4. Similar is not the same: events of different classes can have almost identical curves, so no threshold supports a claim.
+5. It does not recognise faults: in 13 of the 15 anomalies none of the three most similar alarms is an anomaly. There are few and they hardly repeat.
+6. A slow ramp looks like any other ramp, so it helps little with drifts.
+
+Use it to show the three most similar cases with their dates, never to silence an alarm or rule out a fault. It would gain value with an archive of reviewed incidents.
 
 ### 7.14 What else helps to find the cause
 - **Unusual telecommands just before.** A command is unusual if it ran at that time of day on at most one of the previous 28 days
@@ -817,7 +884,7 @@ with no labelled limits or channels. Past alarms are assumed reviewed.
 - **Operator card.** `scripts/operator_card.py` puts it together: channels to look at, slow drift under way, unusual telecommands, the three most similar past
   alarms with the outcome of their review, and a reading that admits "no known explanation". Random examples, hits and misses:
   `results/patterns/cards.md` and `results/patterns/figures/cards.png`. No operator has assessed it.
-- **The card must not reassure.** For the first alarm of the 15 anomalies, the most similar past alarm is a non-event in 7, a nominal event in 7 and an anomaly
+- **The card must not reassure.** For the first alarm of the 15 anomalies, the most similar past alarm has no annotation in 7, is a nominal event in 7 and an anomaly
   in only 1. The card therefore says that similarity does not rule out a fault whenever none of the similar cases is an anomaly.
 - **From symptom to failure mode** the failure-mode table (FMECA) of the spacecraft is needed, and ESA-ADB does not include it (`docs/SOTA_PM.md` §13).
 
@@ -827,7 +894,7 @@ showed on its own.
 
 | Decision | Proposal | Basis |
 |---|---|---|
-| Slow drifts | Trend tests on 21-28 daily values: one on the level, one on the noise, each with its own threshold | measured one by one; their sum would be about 0.28 FA / 30 d per channel |
+| Slow drifts | Trend tests on 21-28 daily values: one on the level, one on the noise, each with its own threshold | measured: 0.53 alarms / 30 d per channel together (§7.16) |
 | Changes over days | PCA fitted once on 26 days | §7.3 |
 | Data to start | About 3 months: 28 days of window and 60 to set the threshold | measured |
 | Better | 4-6 months for the profile; one year to cover the seasons | fewer false alarms, measured; ATHMoS practice |
@@ -841,7 +908,7 @@ have been looked at many times. Before trusting it, freeze the method and run it
 ### 7.16 The whole system, unattended, over the whole mission
 The proposal of §7.15 was built as one system (`src/tsbench/monitor.py`) and run day by day over the 47 channels and 3.5 years, with no labels, no tuning and
 no reset (`scripts/run_monitor.py`; tables: `results/monitor/tables.md`; example cards: `results/monitor/cards.md`). Each channel learns for 88 days
-and then runs alone. The margins are those of §7.12, fixed before this test. The fast detector is a PCA fitted once, plus a second one refitted weekly without the
+and then runs alone. The margins are those of §7.12, fixed before this test but on windows of the same mission and dates, so this is not an independent test (§7.18). The fast detector is a PCA fitted once, plus a second one refitted weekly without the
 latest 60 days and without the days under alarm; a profile by hour replaces the PCA where it finds no threshold. Alarms are grouped into incidents: two
 channels within a day, or the same channel on several days or with two kinds of detector. The drifts of §7.12 were injected in the running system.
 
@@ -861,9 +928,74 @@ channels within a day, or the same channel on several days or with two kinds of 
   their sight: in 14 of the 47 channels the level threshold learned in the first months is higher than any 60-day drift can reach. The
   self-check, which adds a known drift to a copy of the data, finds 67 % of the channel-months blind; it is conservative (it starts from zero and
   asks for both directions), and tells when not to trust the silence.
+- **Refitting with the latest 60 days left out does not fix it:** that version raises the most alarms (1.99 per 30 days and channel against 1.34 with the PCA fitted once).
+- **It is no detector of sudden anomalies:** with the trends alone it does no better than incidents at random dates. With everything it does a little better
+  (0.38 against 0.25, 29 anomalies); whether that difference is significant was not tested.
 - **Even the trends alone are only a watch list:** about 5 incidents a month, and they miss 78 % of the drifts.
 - Limits: the labelled anomalies are mostly short, not the target of this system. An injected change counts only if the same channel is silent in those 60 days without it.
   Changes longer than 60 days, where the fixed reference should matter most, were not injected.
+
+**What we would run now:** the two trend tests, level and noise, with the monthly self-check, as a watch list that somebody reviews once a week, not as an
+autonomous system. Leaving out the PCA was decided after seeing these results, so it has to be confirmed on other data.
+
+**The underlying problem** is that the channels move by themselves in normal operation. The next step is to discount that movement (operating state, telecommands,
+season) before adding any detector: develop it on Mission 2 and test it once on Mission 1.
+
+### 7.17 Discounting the normal movement of each channel
+Many channels wander by themselves, and that hides the drifts. Here the daily level was corrected, before the trend test, with what is known about the state of the
+spacecraft: the 123 telecommands and the 53 channels that are not monitored. The primary variant (`context`) was fixed before seeing any result. The correction is linear,
+is fitted once on the past, and works on 7-day changes, because two series that wander on their own look related. Script: `scripts/bench_change_context.py`; tables:
+`results/change/context/tables.md`. All 141 windows, cross-fitted margins (§7.18), target 1 / 100 d:
+
+| Correction | Slow drifts found | Against no correction (95 % CI) | FA / 30 d |
+|---|---|---|---|
+| None | 0.27 | | 0.28 |
+| Telecommands | 0.30 | +0.03 (-0.02 to +0.08) | 0.27 |
+| **Telecommands and auxiliary channels (primary)** | 0.32 | +0.04 (-0.04 to +0.10) | 0.32 |
+| The same, with the drift also in the auxiliary channels of the subsystem | 0.32 | +0.05 (-0.03 to +0.10) | 0.32 |
+
+- **Not conclusive.** The gain is small and compatible with zero. On the 109 windows with more history it reaches +0.08 (+0.01 to +0.13) at 1 / 30 d and +0.06 (-0.01 to +0.11) at
+  1 / 100 d; one favourable result among several comparisons is not a confirmation.
+- **The idea behind it is not confirmed either.** The context explains 27 % of the weekly changes (median), but the channels wander as much as before over the watched period (median
+  ratio 1.0). What moves them for months is not in the commands or in the auxiliary channels, at least not linearly.
+- **Subtracting the same dates of the previous year does not help** (-0.02, CI -0.10 to +0.04) and makes the series move 1.4 times as much.
+- Not tried: non-linear relations and orbital information (eclipses, distance to the Sun), which ESA-ADB does not give.
+
+### 7.18 Audit of the validation
+An external audit (2026-12-23) raised eight points. Each was checked against the code and the data. Script: `scripts/audit_checks.py`; tables: `results/change/audit.md`.
+
+| Point | Verdict | What was done |
+|---|---|---|
+| E4 has seven channels in calibration and test | **True** for the 7-day experiment, not for the slow drifts | Comparison repeated with a stricter split (below) |
+| E2 is case-control and overstates precision | True, and already stated in §6 | None needed: precision must be read in E3 |
+| E3 reuses the mission that chose the configurations | **True**, and it was not stated | Stated in §6. Only another mission can fix it |
+| Some thresholds see the test distribution indirectly | **True, and worse than reported:** 10 of the 23 test channels of the slow drifts have a near-copy (r above 0.95) in calibration, and the dates overlap. One scale of the telecommand mix also used all the queries | Stricter split; the scale now uses 2000-2001 only |
+| The yearly E3 metric miscounts clipped alarms | **True:** alarms of other years stayed as empty alarms on the edges of the year | Fixed and recomputed; whole-mission figures and E2 do not change. YEARLY |
+| Top-3 is inflated by class imbalance | **True:** always naming the three most common classes gives 0.86, against 0.88 for our method | Per-class top-3 and that baseline added to §7.13 (0.70 against 0.20) |
+| `none` is read as "reviewed, not an event" | **True** | Wording fixed in the code, the cards and the report |
+| Dependencies missing in `uv.lock` | **True** | Added; no other version changed |
+
+**Stricter split.** Channels are grouped with their near-copies (27 groups), and the margin that scores a group is fitted without it. Intervals are over groups.
+
+| 7 days, all changes, target 1 / 30 d | Original test | Stricter split | Against the PCA (95 % CI) |
+|---|---|---|---|
+| PCA, fixed 26 d | 0.39 | 0.34 | |
+| Plain CUSUM | 0.27 | 0.24 | -0.10 (-0.19 to 0.00) |
+| Timestral 28M, 1 day ahead | 0.26 | 0.21 | -0.14 (-0.22 to 0.00) |
+| Timestral 5M, embeddings at 5 min | 0.22 | 0.20 | -0.14 (-0.20 to -0.05) |
+
+| 60 days, target 1 / 100 d | Original test | Stricter split | FA / 30 d, original | FA / 30 d, stricter |
+|---|---|---|---|---|
+| Mann-Kendall, level: slow drifts | 0.28 | 0.28 | 0.11 | 0.26 |
+| Fixed profile: slow drifts | 0.17 | 0.23 | 0.16 | 0.26 |
+| PCA, fixed 26 d: slow drifts | 0.06 | 0.15 | 0.28 | 0.33 |
+| ATHMoS-like, 30 d: slow drifts | 0.01 | 0.02 | 0.38 | 0.31 |
+| Mann-Kendall, noise: growing noise | 0.65 | 0.68 | 0.21 | 0.26 |
+
+- **The main conclusions hold:** the PCA beats Timestral over a week, the trend test beats the PCA over weeks, and the noise trend is by far the best for growing noise.
+- **Two statements were too strong and are corrected:** the lead of the trend test over the fixed profile is not significant, and its false-alarm rate is about 0.26, not 0.11.
+- **What a better split cannot fix:** every experiment uses the same mission and overlapping dates, and many methods were compared on it. The method has to be frozen and
+  tested once on Mission 1.
 
 ## 8. Recommended workflow (if adopted)
 

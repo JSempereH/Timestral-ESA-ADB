@@ -24,8 +24,9 @@ Results, figures and the recommendation: [`REPORT.md`](REPORT.md). All numeric t
   Nothing detects small changes reliably. A noise-robust DMD does not beat that PCA either (`REPORT.md` §7.10).
 - **Drifts over weeks need another tool.** A Mann-Kendall trend test on daily medians detects twice as many slow ramps as the fixed PCA
   (0.30 against 0.15 in 60 days, `REPORT.md` §7.12); most are still missed, because many channels wander by themselves.
-- **Past events help as a hint, not as a verdict.** The right class is among the three most similar past alarms in 0.88 of the cases, but no threshold
+- **Past events help as a hint, not as a verdict.** The right class is among the three most similar past alarms in 0.70 of the cases per class (0.20 for the three most common classes), but no threshold
   supports "this has already happened" (`REPORT.md` §7.13). An unusual telecommand just before suggests a commanded operation (§7.14).
+- **Cost:** Timestral 5M needs about 1000 to 10 000 times the CPU of a PCA, yet follows the 47 channels in 24 s per day of telemetry (`REPORT.md` §3.1).
 - **The complete system does not run well unattended** (`REPORT.md` §7.16): some incident is open 98 % of the time. The trend tests alone give about 5 incidents a
   month and see 0.22 of the slow drifts.
 - **Over the whole mission, the bottleneck is rare nominal events**, not the forecaster: with them
@@ -98,7 +99,9 @@ History, model age and refitting: `scripts/bench_change_deploy.py run` and `repo
 Pattern memory: `scripts/bench_patterns.py prepare`, `pairs`, `embed`, `scan`, `drifts`, `alarms` and `report` (several hours; `alarms` needs the E3 scores of
 Timestral-5M). Example cards for the operator: `scripts/operator_card.py`.
 Unattended monitor over the whole mission: `scripts/run_monitor.py prepare`, `run` and `report` (~6 min; needs the steps above).
-`dtaidistance`, `hmmlearn` and `pywavelets` are declared in `pyproject.toml` but are not in `uv.lock` yet: `uv sync` will add them to it.
+Discounting the normal movement of each channel: `scripts/bench_change_context.py build`, `run` and `report` (~20 min).
+Effect of the split between calibration and test: `scripts/audit_checks.py` (~1 min; `REPORT.md` §7.18).
+Time and memory of every method: `scripts/bench_profile.py run` (~10 min, on an idle machine; `REPORT.md` §3.1, `results/profile.md`).
 The E4 baselines need extra packages that are not in the lock file (see `scripts/bench_change_baselines.py`).
 
 ## Layout

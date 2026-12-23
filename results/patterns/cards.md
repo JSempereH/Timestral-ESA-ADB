@@ -5,12 +5,13 @@
     2. what was commanded     telecommands of the 5 min before that are unusual at that time of day
     3. what it resembles      the three most similar past alarms (which channels move, and how much), and what the review said of them
     4. reading                always "the most similar", never "this has already happened": no similarity threshold gave 90 % correct claims
-                              on 2000-2001 (results/patterns/tables.md). It never reassures either: anomalies often resemble harmless alarms
+                              on 2000-2001 (results/patterns/tables.md). It never reassures either: anomalies often resemble nominal or unannotated alarms
 
-The card uses data up to the end of the query window (45 min after the alarm, or its end, at most 6 h). Past alarms are assumed reviewed.
+The card uses data up to the end of the query window (45 min after the alarm, or its end, at most 6 h). Only past alarms with a label count as
+reviewed: ESA-ADB does not say whether anybody looked at the others.
 The label of the current alarm is printed apart, only to check the card. The examples are drawn at random within each kind, not chosen by hand.
 
-**First alarm of the 15 anomalies of 2000-2003: the most similar past alarm is a non-event in 7, a nominal event in 7 and an anomaly in 1. None of the three most similar is an anomaly in 13.**
+**First alarm of the 15 anomalies of 2000-2003: the most similar past alarm has no annotation in 7, a nominal event in 7 and an anomaly in 1. None of the three most similar is an anomaly in 13.**
 
 ## seen before, first match right
 
@@ -25,7 +26,7 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - 2002-03-07 19:15, similarity 0.89: reviewed as class_19 (rare event), 187 earlier occurrences with an alarm; next alarm 26 h later
    - 2002-03-13 15:11, similarity 0.81: reviewed as class_19 (rare event), 187 earlier occurrences with an alarm; next alarm 32 h later
    - 2002-02-26 14:38, similarity 0.77: reviewed as class_19 (rare event), 187 earlier occurrences with an alarm; next alarm 21 h later
-4. Reading: the three most similar were all class_19. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+4. Reading: the three most similar were all class_19. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: class_19 (rare event).*
 
@@ -42,7 +43,7 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - 2002-05-22 23:03, similarity 0.79: reviewed as class_19 (rare event), 286 earlier occurrences with an alarm; next alarm 6 h later
    - 2002-12-24 08:52, similarity 0.79: reviewed as class_19 (rare event), 286 earlier occurrences with an alarm; next alarm 33 h later
    - 2003-01-16 16:11, similarity 0.78: reviewed as class_19 (rare event), 286 earlier occurrences with an alarm; next alarm 7 h later
-4. Reading: the three most similar were all class_19. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+4. Reading: the three most similar were all class_19. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: class_19 (rare event).*
 
@@ -59,7 +60,7 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - 2002-01-15 01:19, similarity 0.88: reviewed as class_19 (rare event), 165 earlier occurrences with an alarm; next alarm 11 h later
    - 2002-01-09 16:04, similarity 0.87: reviewed as class_19 (rare event), 165 earlier occurrences with an alarm; next alarm 16 h later
    - 2002-01-20 02:24, similarity 0.86: reviewed as class_19 (rare event), 165 earlier occurrences with an alarm; next alarm 32 h later
-4. Reading: the three most similar were all class_19. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+4. Reading: the three most similar were all class_19. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: class_20 (rare event).*
 
@@ -93,7 +94,7 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - 2002-08-06 11:59, similarity 0.69: reviewed as class_8 (rare event), 2 earlier occurrences with an alarm; next alarm 19 h later
    - 2000-04-11 18:00, similarity 0.69: reviewed as class_1 (rare event), 2 earlier occurrences with an alarm; next alarm 6 h later
    - 2000-03-20 00:00, similarity 0.68: reviewed as class_20 (rare event), 39 earlier occurrences with an alarm; next alarm 11 h later
-4. Reading: the similar cases do not agree. No known explanation. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+4. Reading: the similar cases do not agree. No known explanation. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: class_9 (rare event).*
 
@@ -110,7 +111,7 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - 2000-07-31 11:30, similarity 0.63: reviewed as class_20 (rare event), 45 earlier occurrences with an alarm; next alarm 43 h later
    - 2002-01-10 23:03, similarity 0.59: reviewed as class_22 (rare event), 11 earlier occurrences with an alarm; next alarm 4 h later
    - 2000-09-25 07:51, similarity 0.58: reviewed as class_22 (rare event), 11 earlier occurrences with an alarm; next alarm 1 h later
-4. Reading: the similar cases do not agree. No known explanation. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+4. Reading: the similar cases do not agree. No known explanation. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: class_12 (rare event).*
 
@@ -124,10 +125,10 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - channel_97: down, 47 times the spread of the previous 6 h (0.7084 to 0)
 2. Commanded in the 5 min before, unusual at that time of day: telecommand_59, telecommand_60, telecommand_90. It may be a planned operation: check the activity plan before assuming so.
 3. Most similar past alarms:
-   - 2001-08-22 17:08, similarity 0.82: reviewed as not an event; next alarm 8 h later
-   - 2001-03-11 13:06, similarity 0.79: reviewed as not an event; next alarm 61 h later
-   - 2001-02-02 18:19, similarity 0.78: reviewed as not an event; next alarm 20 h later
-4. Reading: the three most similar were all non-events. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+   - 2001-08-22 17:08, similarity 0.82: no annotation (it may never have been reviewed); next alarm 8 h later
+   - 2001-03-11 13:06, similarity 0.79: no annotation (it may never have been reviewed); next alarm 61 h later
+   - 2001-02-02 18:19, similarity 0.78: no annotation (it may never have been reviewed); next alarm 20 h later
+4. Reading: the three most similar have no annotation. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: class_24 (anomaly).*
 
@@ -141,10 +142,10 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - channel_17: up, 4 times the spread of the previous 6 h (0.5071 to 0.5073); it had been drifting down for weeks
 2. Commanded in the 5 min before, unusual at that time of day: nothing. That does not make it a fault: most unlabelled alarms have none either.
 3. Most similar past alarms:
-   - 2002-09-21 21:59, similarity 0.91: reviewed as not an event; next alarm 6 h later
-   - 2002-03-25 13:31, similarity 0.91: reviewed as not an event; next alarm 37 h later
-   - 2002-03-25 11:18, similarity 0.91: reviewed as not an event; next alarm 1 h later
-4. Reading: the three most similar were all non-events. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+   - 2002-09-21 21:59, similarity 0.91: no annotation (it may never have been reviewed); next alarm 6 h later
+   - 2002-03-25 13:31, similarity 0.91: no annotation (it may never have been reviewed); next alarm 37 h later
+   - 2002-03-25 11:18, similarity 0.91: no annotation (it may never have been reviewed); next alarm 1 h later
+4. Reading: the three most similar have no annotation. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: class_25 (anomaly).*
 
@@ -158,10 +159,10 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - channel_15: up, 4 times the spread of the previous 6 h (0.5071 to 0.5072)
 2. Commanded in the 5 min before, unusual at that time of day: nothing. That does not make it a fault: most unlabelled alarms have none either.
 3. Most similar past alarms:
-   - 2001-12-29 21:52, similarity 0.95: reviewed as not an event; next alarm 1 h later
-   - 2002-02-12 10:42, similarity 0.95: reviewed as not an event; next alarm 3 h later
-   - 2002-02-10 00:39, similarity 0.94: reviewed as not an event; next alarm 14 h later
-4. Reading: the three most similar were all non-events. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+   - 2001-12-29 21:52, similarity 0.95: no annotation (it may never have been reviewed); next alarm 1 h later
+   - 2002-02-12 10:42, similarity 0.95: no annotation (it may never have been reviewed); next alarm 3 h later
+   - 2002-02-10 00:39, similarity 0.94: no annotation (it may never have been reviewed); next alarm 14 h later
+4. Reading: the three most similar have no annotation. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: none (none).*
 
@@ -175,9 +176,9 @@ The label of the current alarm is printed apart, only to check the card. The exa
    - channel_20: up, 3 times the spread of the previous 6 h (0.4561 to 0.4563)
 2. Commanded in the 5 min before, unusual at that time of day: nothing. That does not make it a fault: most unlabelled alarms have none either.
 3. Most similar past alarms:
-   - 2001-06-24 22:17, similarity 0.93: reviewed as not an event; next alarm 42 h later
-   - 2001-06-24 00:56, similarity 0.92: reviewed as not an event; next alarm 8 h later
-   - 2001-06-21 04:41, similarity 0.91: reviewed as not an event; next alarm 4 h later
-4. Reading: the three most similar were all non-events. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled harmless alarms.
+   - 2001-06-24 22:17, similarity 0.93: no annotation (it may never have been reviewed); next alarm 42 h later
+   - 2001-06-24 00:56, similarity 0.92: no annotation (it may never have been reviewed); next alarm 8 h later
+   - 2001-06-21 04:41, similarity 0.91: no annotation (it may never have been reviewed); next alarm 4 h later
+4. Reading: the three most similar have no annotation. This is the most similar known case, not a confirmed repetition. It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms.
 
 *Label, not shown to the operator: none (none).*

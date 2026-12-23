@@ -22,7 +22,7 @@
 | ensemble (DTW, APCA) | raw, pad 0, energy | 0.777 | 0.349 | 0.671 | 0.885 | 0.728 | 0 |  | 8 | 0 |
 | unusual telecommands | 15 min | 0.159 | 0.126 | 0.215 | 0.304 | 0.584 | 0 |  | 8 | 0 |
 | which channels move + telecommands | pad 0.0, 5 min | 0.801 | 0.34 | 0.709 | 0.899 | 0.681 | 0 |  | 8 | 0 |
-| dtw + telecommands | raw, pad 0, equal, 15 min | 0.696 | 0.291 | 0.63 | 0.889 | 0.697 | 0.105 | 0.938 | 8 | 0 |
+| dtw + telecommands | raw, pad 0, equal, 15 min | 0.696 | 0.291 | 0.633 | 0.889 | 0.699 | 0.105 | 0.938 | 8 | 0 |
 
 ## Difference with simple comparisons, calendar-month bootstrap
 
@@ -192,18 +192,18 @@
 
 ## Operator's case: queries are alarms (2002-2003)
 
-| method | top-1 | per class | chosen on 2000-2001 | top-3 | any claim correct | claims, seen events | claims, unlabelled | claims, first-time events | correct claims | n claims |
-|---|---|---|---|---|---|---|---|---|---|---|
-| most common class so far | 0.685 | 0.067 |  |  |  |  |  |  |  |  |
-| which channels move | 0.778 | 0.468 | pad 0.0 | 0.878 | 0.746 | 0 | 0 | 0 of 9 |  | 0 |
-| window statistics | 0.649 | 0.363 | pad 0.0 | 0.749 | 0.718 | 0 | 0 | 0 of 9 |  | 0 |
-| euclid | 0.749 | 0.421 | raw, pad 0, moving | 0.842 | 0.766 | 0 | 0 | 0 of 9 |  | 0 |
-| dtw | 0.785 | 0.512 | raw, pad 0, energy | 0.892 | 0.678 | 0 | 0 | 0 of 9 |  | 0 |
-| apca | 0.756 | 0.41 | raw, pad 0, moving | 0.853 | 0.748 | 0 | 0 | 0 of 9 |  | 0 |
-| ensemble (DTW, APCA) | 0.814 | 0.52 | raw, pad 0, energy | 0.892 | 0.682 | 0 | 0 | 0 of 9 |  | 0 |
-| unusual telecommands | 0.082 | 0.135 | 15 min | 0.247 | 0.168 | 0 | 0 | 0 of 9 |  | 0 |
-| which channels move + telecommands | 0.749 | 0.524 | pad 0.0, 5 min | 0.875 | 0.746 | 0 | 0 | 0 of 9 |  | 0 |
-| dtw + telecommands | 0.753 | 0.494 | raw, pad 0, energy, 5 min | 0.864 | 0.662 | 0 | 0 | 0 of 9 |  | 0 |
+| method | top-1 | per class | top-3 | top-3 per class | chosen on 2000-2001 | any claim correct | claims, seen events | claims, unlabelled | claims, first-time events | correct claims | n claims |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| most common class so far | 0.685 | 0.067 | 0.864 | 0.2 |  |  |  |  |  |  |  |
+| which channels move | 0.778 | 0.468 | 0.878 | 0.704 | pad 0.0 | 0.746 | 0 | 0 | 0 of 9 |  | 0 |
+| window statistics | 0.649 | 0.363 | 0.749 | 0.422 | pad 0.0 | 0.718 | 0 | 0 | 0 of 9 |  | 0 |
+| euclid | 0.749 | 0.421 | 0.842 | 0.551 | raw, pad 0, moving | 0.766 | 0 | 0 | 0 of 9 |  | 0 |
+| dtw | 0.785 | 0.512 | 0.892 | 0.606 | raw, pad 0, energy | 0.678 | 0 | 0 | 0 of 9 |  | 0 |
+| apca | 0.756 | 0.41 | 0.853 | 0.494 | raw, pad 0, moving | 0.748 | 0 | 0 | 0 of 9 |  | 0 |
+| ensemble (DTW, APCA) | 0.814 | 0.52 | 0.892 | 0.583 | raw, pad 0, energy | 0.682 | 0 | 0 | 0 of 9 |  | 0 |
+| unusual telecommands | 0.082 | 0.135 | 0.247 | 0.233 | 15 min | 0.168 | 0 | 0 | 0 of 9 |  | 0 |
+| which channels move + telecommands | 0.749 | 0.524 | 0.875 | 0.752 | pad 0.0, 5 min | 0.746 | 0 | 0 | 0 of 9 |  | 0 |
+| dtw + telecommands | 0.753 | 0.494 | 0.864 | 0.62 | raw, pad 0, energy, 5 min | 0.665 | 0 | 0 | 0 of 9 |  | 0 |
 
 ## Difference with simple comparisons, alarms
 
@@ -243,4 +243,4 @@
 | which channels move + telecommands | claims a known nominal class | 0 | 0 | 0 | 0 of 18 | 0 of 53 | 0 of 15 |
 | which channels move + telecommands | best match is nominal, any similarity | 0.335 | 0.912 | 0.019 | 14 of 18 | 15 of 53 | 6 of 15 |
 | dtw + telecommands | claims a known nominal class | 0 | 0 | 0 | 0 of 18 | 0 of 53 | 0 of 15 |
-| dtw + telecommands | best match is nominal, any similarity | 0.345 | 0.906 | 0.037 | 15 of 18 | 18 of 53 | 8 of 15 |
+| dtw + telecommands | best match is nominal, any similarity | 0.344 | 0.906 | 0.035 | 15 of 18 | 18 of 53 | 8 of 15 |

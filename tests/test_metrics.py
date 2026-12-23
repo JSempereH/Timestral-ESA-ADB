@@ -104,3 +104,11 @@ def test_event_longer_than_span_is_clipped():
     ev = np.array([[-10 * DAY, 10 * DAY]])  # annotation much longer than the evaluated day
     r = event_wise_corrected(np.array([[100.0, 200.0]]), ev, np.array([1]), (0, DAY))
     assert r["nominal_s"] >= 0 and r["recall"] == 1 and r["fp_s"] == 0
+
+
+def test_alarms_outside_the_span_are_not_counted():
+    al = np.array([[0.0, 10.0], [20.0, 30.0], [95.0, 120.0], [500.0, 600.0]])
+    r = event_wise_corrected(al, np.array([[22.0, 25.0]]), np.array([1]), (50.0, 200.0))
+    assert r["n_alarms"] == 1 and r["n_false_alarms"] == 1
+    r = event_wise_corrected(al, np.array([[45.0, 60.0]]), np.array([1]), (50.0, 90.0))
+    assert r["n_alarms"] == 0 and r["n_detected"] == 0           # before the fix, an empty alarm at 50 detected the event

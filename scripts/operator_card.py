@@ -5,9 +5,10 @@
     2. what was commanded     telecommands of the 5 min before that are unusual at that time of day
     3. what it resembles      the three most similar past alarms (which channels move, and how much), and what the review said of them
     4. reading                always "the most similar", never "this has already happened": no similarity threshold gave 90 % correct claims
-                              on 2000-2001 (results/patterns/tables.md). It never reassures either: anomalies often resemble harmless alarms
+                              on 2000-2001 (results/patterns/tables.md). It never reassures either: anomalies often resemble nominal or unannotated alarms
 
-The card uses data up to the end of the query window (45 min after the alarm, or its end, at most 6 h). Past alarms are assumed reviewed.
+The card uses data up to the end of the query window (45 min after the alarm, or its end, at most 6 h). Only past alarms with a label count as
+reviewed: ESA-ADB does not say whether anybody looked at the others.
 The label of the current alarm is printed apart, only to check the card. The examples are drawn at random within each kind, not chosen by hand.
 
     python scripts/operator_card.py [--per-kind 2]        # results/patterns/cards.md + figures/cards.png (needs bench_patterns.py prepare)
@@ -105,7 +106,7 @@ class Memory:
             after = self.d.alarm[self.d.alarm > q.end]
             # What followed can only be told if it happened before the current alarm.
             nxt = f"next alarm {(after.iloc[0] - q.end) / 3600:.0f} h later" if len(after) and after.iloc[0] < r.start else "no other alarm since"
-            what = "reviewed as not an event" if k == "none" else (
+            what = "no annotation (it may never have been reviewed)" if k == "none" else (
                 f"reviewed as {k} ({q.Category}), {before.event[before.Class == k].nunique()} earlier occurrences with an alarm")
             L.append(f"   - {when(q.alarm)}, similarity {self.S[i, j]:.2f}: {what}; {nxt}")
         votes = {str(self.d.Class[j]) for j in sim}
@@ -114,10 +115,10 @@ class Memory:
         elif len(votes) > 1:
             read = "the similar cases do not agree. No known explanation."
         else:
-            read = (f"the three most similar were all {'non-events' if votes == {'none'} else votes.pop()}. This is the most similar known case, not a "
+            read = (f"the three most similar {'have no annotation' if votes == {'none'} else 'were all ' + votes.pop()}. This is the most similar known case, not a "
                     "confirmed repetition.")
         if sim and not any(self.d.Category[j] == "anomaly" for j in sim):
-            read += " It does not rule out a fault: past anomalies have often resembled harmless alarms."
+            read += " It does not rule out a fault: past anomalies have often resembled nominal or unannotated alarms."
         L.append("4. Reading: " + read)
         return {"text": "\n".join(L), "first": first, "similar": sim}
 
@@ -184,7 +185,7 @@ def main() -> None:
     # How often would the similar cases point away from a fault? First alarm of every anomaly of 2000-2003.
     an = M.d[M.d.Category == "anomaly"].drop_duplicates("event").index
     kinds = [[M.d.Category[j] for j in M.similar(i)] for i in an]
-    note = (f"First alarm of the {len(an)} anomalies of 2000-2003: the most similar past alarm is a non-event in {sum(k[:1] == ['none'] for k in kinds)}, a "
+    note = (f"First alarm of the {len(an)} anomalies of 2000-2003: the most similar past alarm has no annotation in {sum(k[:1] == ['none'] for k in kinds)}, a "
             f"nominal event in {sum(k[:1] == ['rare event'] for k in kinds)} and an anomaly in {sum(k[:1] == ['anomaly'] for k in kinds)}. None of the three "
             f"most similar is an anomaly in {sum('anomaly' not in k for k in kinds)}.")
     T = ["# Operator cards: random examples of 2002-2003\n\n" + __doc__.split("\n\n    python")[0].split("\n\n", 1)[1] + f"\n\n**{note}**\n"]
