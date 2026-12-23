@@ -63,7 +63,9 @@ detector: it does not beat a trivial adaptive limit check.**
      against 0.15 for the fixed PCA, §7.12), and still misses most of them because many channels wander by themselves.
      The same test on the daily noise finds 0.65 of the slowly growing deviations (optimistic, §7.12). An ATHMoS-like monitor finds 0.03 of the ramps.
    - **Refitting often on the latest data teaches the drift to the model;** leaving out the latest 30-60 days avoids it (§7.12).
-   - **The operator can be told "the most similar past case is...", not "this has already happened"** (§7.13). §7.15 gives the proposal for production.
+   - **The operator can be told "the most similar past case is...", not "this has already happened"** (§7.13). 
+   - **As a whole and without people, the proposed system fails** (§7.16): an incident is open 98 % of the time. The trend tests alone give about 5 incidents a month
+     and see 0.22 of the slow drifts.
 
 The forecasting gain does not carry over to detection because Mission 2 anomalies are large
 departures from recent behaviour, and any reasonable band catches them. Predicting the fine
@@ -820,6 +822,9 @@ with no labelled limits or channels. Past alarms are assumed reviewed.
 - **From symptom to failure mode** the failure-mode table (FMECA) of the spacecraft is needed, and ESA-ADB does not include it (`docs/SOTA_PM.md` §13).
 
 ### 7.15 Proposal for production
+**Tested as a whole in §7.16: it does not work unattended.** Only the two trend tests are worth keeping running, as a watch list. This table collects what each piece
+showed on its own.
+
 | Decision | Proposal | Basis |
 |---|---|---|
 | Slow drifts | Trend tests on 21-28 daily values: one on the level, one on the noise, each with its own threshold | measured one by one; their sum would be about 0.28 FA / 30 d per channel |
@@ -832,6 +837,33 @@ with no labelled limits or channels. Past alarms are assumed reviewed.
 
 **What the validation does not show:** the drifts are injected and Mission 2 has no documented wear failure; there is one spacecraft with 23 test channels, which
 have been looked at many times. Before trusting it, freeze the method and run it once on Mission 1, and then on data with real faults such as CARE to Compare.
+
+### 7.16 The whole system, unattended, over the whole mission
+The proposal of §7.15 was built as one system (`src/tsbench/monitor.py`) and run day by day over the 47 channels and 3.5 years, with no labels, no tuning and
+no reset (`scripts/run_monitor.py`; tables: `results/monitor/tables.md`; example cards: `results/monitor/cards.md`). Each channel learns for 88 days
+and then runs alone. The margins are those of §7.12, fixed before this test. The fast detector is a PCA fitted once, plus a second one refitted weekly without the
+latest 60 days and without the days under alarm; a profile by hour replaces the PCA where it finds no threshold. Alarms are grouped into incidents: two
+channels within a day, or the same channel on several days or with two kinds of detector. The drifts of §7.12 were injected in the running system.
+
+| | Trends only | + fixed PCA | + refitted PCA | All (as proposed) |
+|---|---|---|---|---|
+| Alarms / 30 d per channel, test | **0.50** | 1.34 | 1.99 | 2.82 |
+| Incidents / 30 d, whole spacecraft | **5.3** | 6.0 | 5.9 | 6.1 |
+| Share of time with an open incident | 0.87 | 0.98 | 0.98 | 0.98 |
+| Slow drifts that open an incident, test | 0.22 | 0.24 | 0.23 | 0.21 |
+| Growing noise that opens an incident, test | **0.41** | 0.38 | 0.37 | 0.34 |
+| Labelled anomalies with an incident (at random dates) | 0.24 (0.22) | 0.38 (0.24) | 0.31 (0.25) | 0.38 (0.25) |
+
+- **The proposed system does not work unattended.** Some incident is open 98 % of the time, so an open incident says nothing.
+- **The fast detectors add alarms and no slow drifts** (+0.02 at best, 95 % CI -0.04 to +0.07). Five channels give 71 % of their alarms, and in 17 of the 47
+  channels neither the PCA nor the profile found a usable threshold in the first months.
+- **The thresholds of the trend tests hold their false-alarm target** (0.29 and 0.24 alarms per 30 days and channel, for a target of 0.30), but not
+  their sight: in 14 of the 47 channels the level threshold learned in the first months is higher than any 60-day drift can reach. The
+  self-check, which adds a known drift to a copy of the data, finds 67 % of the channel-months blind; it is conservative (it starts from zero and
+  asks for both directions), and tells when not to trust the silence.
+- **Even the trends alone are only a watch list:** about 5 incidents a month, and they miss 78 % of the drifts.
+- Limits: the labelled anomalies are mostly short, not the target of this system. An injected change counts only if the same channel is silent in those 60 days without it.
+  Changes longer than 60 days, where the fixed reference should matter most, were not injected.
 
 ## 8. Recommended workflow (if adopted)
 

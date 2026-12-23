@@ -26,6 +26,8 @@ Results, figures and the recommendation: [`REPORT.md`](REPORT.md). All numeric t
   (0.30 against 0.15 in 60 days, `REPORT.md` §7.12); most are still missed, because many channels wander by themselves.
 - **Past events help as a hint, not as a verdict.** The right class is among the three most similar past alarms in 0.88 of the cases, but no threshold
   supports "this has already happened" (`REPORT.md` §7.13). An unusual telecommand just before suggests a commanded operation (§7.14).
+- **The complete system does not run well unattended** (`REPORT.md` §7.16): some incident is open 98 % of the time. The trend tests alone give about 5 incidents a
+  month and see 0.22 of the slow drifts.
 - **Over the whole mission, the bottleneck is rare nominal events**, not the forecaster: with them
   counted as events, F0.5 is 0.54-0.66; for anomalies alone it is < 0.02.
 
@@ -95,6 +97,7 @@ ATHMoS-like monitor and trends of daily descriptors: `scripts/bench_change_athmo
 History, model age and refitting: `scripts/bench_change_deploy.py run` and `report` (~4 h with 1 worker, not resumable).
 Pattern memory: `scripts/bench_patterns.py prepare`, `pairs`, `embed`, `scan`, `drifts`, `alarms` and `report` (several hours; `alarms` needs the E3 scores of
 Timestral-5M). Example cards for the operator: `scripts/operator_card.py`.
+Unattended monitor over the whole mission: `scripts/run_monitor.py prepare`, `run` and `report` (~6 min; needs the steps above).
 `dtaidistance`, `hmmlearn` and `pywavelets` are declared in `pyproject.toml` but are not in `uv.lock` yet: `uv sync` will add them to it.
 The E4 baselines need extra packages that are not in the lock file (see `scripts/bench_change_baselines.py`).
 
@@ -113,6 +116,7 @@ The E4 baselines need extra packages that are not in the lock file (see `scripts
 | `src/tsbench/athmos.py` | E4: novelty monitor that follows the published descriptions of ATHMoS (DLR) |
 | `src/tsbench/patterns.py` | pattern matchers of the DLR paper (DTW, APCA, Haar, GMM, HMM) and the usual daily profile |
 | `src/tsbench/commands.py` | telecommands as context: which unusual command was executed just before? |
+| `src/tsbench/monitor.py` | E4: the whole system, unattended: trends, PCA, incidents and self-check |
 | `scripts/` | download (data, weights), ingest, the four benchmarks, report |
 
 ## Design decisions worth knowing

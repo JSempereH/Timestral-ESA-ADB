@@ -8,6 +8,7 @@ data/
 
 # Model weights (Hugging Face cache): re-downloaded on first use
 models/
+papers/
 
 # Mission-derived benchmark inputs and forecast caches: rebuilt by the `build` and
 # `run` steps. Only metrics, tables, figures and logs are tracked.
